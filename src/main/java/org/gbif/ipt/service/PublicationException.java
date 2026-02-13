@@ -20,13 +20,13 @@ public class PublicationException extends RuntimeException {
      */
     RTF,
     /**
+     * Exception occurred while publishing either the PDF file.
+     */
+    PDF,
+    /**
      * Exception occurred while communicating with the GBIF Registry.
      */
     REGISTRY,
-    /**
-     * Exception occurred performing a DOI related operation, e.g. reserve DOI.
-     */
-    DOI,
     /**
      * Exception occurred while trying to schedule the resource for its next publication.
      */

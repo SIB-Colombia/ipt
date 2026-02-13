@@ -35,32 +35,45 @@
 }
 
 .dataTables_filter {
-	width: 215px;
-  background-color: #a9e4ba;
   float: right;
-	text-align: right;
+  text-align: right;
   border-bottom: none;
-  border-color: rgba(200, 200, 200, 0.4);
   border-radius:12px 0 0 0;
-  padding: 10px 5px 7px 0;
+  padding:0 20px 0 0 ;
+  margin-top: -78px;
+  text-transform: uppercase;
+  font-weight: 300 !important;
 }
 
-#rtable_filter label {
+.dataTable_filter label {
   width: auto;
 }
 
-#rtable_filter input {
+.dataTable_filter input {
   width: 150px;
+}
+.dataTables_filter input {
+	width: 120px;
+	font-size: 0.9em !important;
 }
 
 .dataTables_info {
-	width: 60%;
-	float: left;
+	width: 75%;
+	display: inline-block;
+	vertical-align: top;
+	margin-bottom: 10px;
 }
-
 .dataTables_paginate {
-	float: right;
-	text-align: right;
+	width: 25%;
+	display: inline-block;
+	vertical-align: top;
+	margin-bottom: 10px;
+	text-transform: uppercase;
+}
+.dataTables_info,
+.dataTables_paginate a{
+	font-size: 0.8em;
+	font-weight: 700;
 }
 
 /* Pagination nested */
@@ -123,7 +136,8 @@
 table.display {
 	margin: 0 auto;
 	clear: both;
-	width: 100%;
+	margin-bottom: 20px; width: 100%;
+	font-size: 0.8em;
 	
 	/* Note Firefox 3.5 and before have a bug with border-collapse
 	 * ( https://bugzilla.mozilla.org/show%5Fbug.cgi?id=155955 ) 
@@ -140,9 +154,10 @@ table.display {
 }
 
 table.display thead th {
-	padding: 3px 18px 3px 10px;
-	border-bottom: 1px solid black;
-	font-weight: bold;
+	vertical-align: middle;
+	font-weight:700;
+	padding:14px 16px 14px 5px;
+	font-size:1em;
 	cursor: pointer;
 	* cursor: hand;
 }
@@ -154,28 +169,81 @@ table.display tfoot th {
 }
 
 table.display tr.heading2 td {
-	border-bottom: 1px solid #aaa;
 }
 
-table.display td {
+table.display td{
 	padding: 3px 10px;
-	vertical-align: top;
 }
 
 table.display td.center {
 	text-align: center;
 }
+table.dataTable tbody td{ padding: 14px 7px; vertical-align: middle;}
+table.dataTable input[type="text"]{min-width: 100px; width: 100%; font-size: 0.9em;}
+table.dataTable tbody tr td:first-child,
+table.dataTable tbody tr th:first-child,
+table.dataTable thead tr th:first-child { padding-left:12px; max-width: 250px; }
+table.dataTable tbody tr td:last-child,
+table.dataTable tbody tr th:last-child { padding-right:15px; }
+table.dataTable th span.filter_column { width: 80% !important; display: block;}
 
+table.dataTable tr th,
+table#user-list tr th{
+	background-color:rgba(25, 137, 202, 0.4);
+	font-weight: 700 ;
+}
+table.display th{
+	text-align: left;
+	padding-bottom: 10px;
+	cursor: pointer;
+	vertical-align:middle;
 
+}
 
+table.display tr:last-child td:first-child,
+table#user-list tr:last-child td:first-child{
+	-moz-border-radius: 0px 0px 0px 15px;
+    border-radius: 0px 0px 0px 15px;
+}
+table.display tr:last-child td:last-child,
+table#user-list tr:last-child td:last-child {
+	-moz-border-radius: 0px 0px 15px 0px;
+    border-radius: 0px 0px 15px 0px;
+}
+table#user-list  thead tr:first-child th:first-child{
+	-moz-border-radius: 15px 0 0 0;
+    border-radius: 15px 0 0 0;
+}
+table#user-list  thead tr:first-child th:last-child{
+	-moz-border-radius: 0 15px 0 0;
+    border-radius: 0 15px 0 0;
+}
+table.display tr:last-child td:only-child,
+table#user-list tr:last-child td:only-child{
+	-moz-border-radius: 0px 0px 15px 15px;
+	border-radius: 0px 0px 15px 15px;
+}
+table.display tr td{
+	font-size: small;
+	background:rgba(25, 137, 202, 0.2);
+}
+table.display tr:nth-child(even) td{
+	font-size: small;
+	background:rgba(25, 137, 202, 0.5);
+}
+
+table#user-list td,
+table#user-list th {
+	padding: 10px;
+}
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * DataTables sorting
  */
 
 .sorting_asc {
 	background: url('../../images/dataTables/sort_asc.png') no-repeat center right;
-  -webkit-box-shadow: -1px 4px 10px 0px rgba(200, 200, 200, 0.4) inset;
-  box-shadow:  -1px 4px 10px 0px rgba(200, 200, 200, 0.4) inset;
+  -webkit-box-shadow: 0px 0px 10px 1px rgba(0, 0, 0, 0.2) inset;
+  box-shadow:  0px 0px 10px 1px rgba(0, 0, 0, 0.2) inset;
 }
 
 .sorting_desc {
@@ -241,11 +309,9 @@ table.display tr.even.gradeU {
 
 
 tr.odd {
-	background-color: #EEEEEE;;
 }
 
 tr.even {
-	background-color: white;
 }
 
 
@@ -361,7 +427,7 @@ table.display tr.odd.row_selected td {
  */
 /* For the standard odd/even */
 tr.odd td.sorting_1 {
-	background-color: #D6D6D6;
+	background-color:rgba(25, 137, 202, 0.3);
 }
 
 tr.odd td.sorting_2 {

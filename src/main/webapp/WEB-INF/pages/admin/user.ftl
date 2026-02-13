@@ -6,15 +6,16 @@
 $(document).ready(function(){
 	initHelp();
 	$('.confirm').jConfirmAction({question : "<@s.text name="basic.confirm"/>", yesAnswer : "<@s.text name="basic.yes"/>", cancelAnswer : "<@s.text name="basic.no"/>"});
+	
 });   
 </script>	
  <#assign currentMenu = "admin"/>
 <#include "/WEB-INF/pages/inc/menu.ftl">
 <#include "/WEB-INF/pages/macros/forms.ftl">
-<div class="grid_18 suffix_6">
+<div class="">
 
 <h1><#if "${newUser!}"=="no"><@s.text name="admin.user.title.edit"/><#else><@s.text name="admin.user.title.new"/></#if></h1>
-<@s.form id="newuser" cssClass="topForm half" action="user.do" method="post" namespace="" includeContext="false">
+<@s.form id="newuser" cssClass="topForm half" action="user.do" method="post">
 <p><@s.text name="admin.user.intro"/></p>
 <p><@s.text name="admin.user.intro2"/></p>
 
@@ -23,7 +24,9 @@ $(document).ready(function(){
 	<@input name="user.email" disabled=id?has_content/>  
 	<@input name="user.firstname" />  
 	<@input name="user.lastname" />  
-	<@select name="user.role" value=user.role javaGetter=false options={"User":"user.roles.user", "Manager":"user.roles.manager", "Publisher":"user.roles.publisher", "Admin":"user.roles.admin"}/>
+	<@input name="user.institution" />
+	<@input name="user.identification" />
+	<@select name="user.role" value=user.role javaGetter=false options={"Publisher":"user.roles.publisher", "Admin":"user.roles.admin"}/>
 
 	<#if "${newUser!}"=="no">
 	  <div class="userPasswordButtons">

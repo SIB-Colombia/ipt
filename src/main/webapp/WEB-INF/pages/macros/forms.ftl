@@ -1,4 +1,3 @@
-<#ftl output_format="HTML">
 <#macro input name value="-99999" i18nkey="" errorfield="" type="text" size=-1 disabled=false help="" helpOptions=[] date=false requiredField=false maxlength=-1>
   <#if date><div class="calendarInfo"><#else><div></#if>
 	<#include "/WEB-INF/pages/macros/form_field_common.ftl">
@@ -12,18 +11,11 @@
 	<textarea id="${name}" name="${name}" cols="${size}" rows="${rows}" <#if (maxlength>0)>maxlength="${maxlength}"</#if><#if disabled>readonly="readonly"</#if>><#if value=="-99999"><@s.property value="${name}"/><#else>${value}</#if></textarea>
   </div>
 </#macro>
-<#-- has no label or help icon, and is used exclusively on basic metadata page description textareas -->
-<#macro simpleText name value="-99999" errorfield="" size=40 rows=5 disabled=false requiredField=false maxlength=-1>
-    <div>
-      <#if errorfield==""><@s.fielderror cssClass="fielderror" fieldName="${name}"/><#else><@s.fielderror cssClass="fielderror" fieldName="${errorfield}"/></#if>
-      <textarea id="${name}" name="${name}" cols="${size}" rows="${rows}" class="basic" <#if (maxlength>0)>maxlength="${maxlength}"</#if><#if disabled>readonly="readonly"</#if>><#if value=="-99999"><@s.property value="${name}"/><#else>${value}</#if></textarea>
-    </div>
-</#macro>
 
-<#macro textinline name value="-99999" i18nkey="" errorfield="" help="" requiredField=false>
+<#macro textinline name value="-99999" i18nkey="" errorfield="" help="">
 	<div class="textinline">
 		<#include "/WEB-INF/pages/macros/help_icon.ftl">
-		<h2 class="headerLine"><span><@s.text name="${name}"/><#if requiredField>&#42;</#if></span></h2>
+		<h2 class="headerLine"><span><@s.text name="${name}"/></span></h2>
 	</div>
 </#macro>
 
@@ -110,13 +102,3 @@
     </#if>
 </#macro>
 
-<#-- Adds the CC icon. Only CC-BY-NC, CC-BY, and CC0 are supported -->
-<#macro licenseLogoClass rights>
-  <#if rights?contains("CC-BY-NC")>
-      <a rel="license" id="cc_by_nc" class="cc_logo cc_by_nc" href="http://creativecommons.org/licenses/by-nc/4.0/legalcode" title="Creative Commons Attribution Non Commercial (CC-BY-NC) 4.0 License">&nbsp;</a>
-  <#elseif rights?contains("CC-BY")>
-      <a rel="license" id="cc_by" class="cc_logo cc_by" href="http://creativecommons.org/licenses/by/4.0/legalcode" title="Creative Commons Attribution (CC-BY) 4.0 License">&nbsp;</a>
-  <#elseif rights?contains("CC0")>
-      <a rel="license" id="cc_zero" class="cc_logo cc_zero" href="http://creativecommons.org/publicdomain/zero/1.0/legalcode" title="Creative Commons CCZero (CC0) 1.0 License">&nbsp;</a>
-  </#if>
-</#macro>

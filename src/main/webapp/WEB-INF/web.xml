@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<web-app version="2.5" xmlns="http://java.sun.com/xml/ns/javaee"
-				 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-				 xsi:schemaLocation="http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-app_2_5.xsd">
+<web-app id="WebApp_9" version="2.4" xmlns="http://java.sun.com/xml/ns/j2ee"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://java.sun.com/xml/ns/j2ee http://java.sun.com/xml/ns/j2ee/web-app_2_4.xsd">
 	
 	<display-name>IPT</display-name>
 
@@ -11,13 +11,7 @@
 		<filter-class>com.google.inject.servlet.GuiceFilter</filter-class>
 	</filter>
 
-	<!-- Adds cache control headers to all IPT page responses -->
-	<filter>
-		<filter-name>cacheControl</filter-name>
-		<filter-class>org.gbif.ipt.struts2.ResponseHeaderFilter</filter-class>
-	</filter>
-
-	<!-- Standard struts2 filter -->
+	<!-- standard struts2 filter -->
 	<filter>
 		<filter-name>struts2</filter-name>
 		<filter-class>org.apache.struts2.dispatcher.ng.filter.StrutsPrepareAndExecuteFilter</filter-class>
@@ -30,15 +24,9 @@
 	</filter-mapping>	
 	<listener>
 		<listener-class>org.gbif.ipt.config.IPTContextListener</listener-class>
-	</listener>
-
-	<!-- All IPT page responses go through cacheControl filter -->
-	<filter-mapping>
-		<filter-name>cacheControl</filter-name>
-		<url-pattern>/*</url-pattern>
-	</filter-mapping>
+	</listener>	
 	
-	<!-- All requests go through struts2 filter -->
+	<!-- all requests go through struts2 filter -->
 	<filter-mapping>
 		<filter-name>struts2</filter-name>
 		<url-pattern>/*</url-pattern>

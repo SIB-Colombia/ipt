@@ -13,10 +13,10 @@
 
 package org.gbif.ipt.service.manage.impl;
 
-import org.gbif.dwca.io.Archive;
-import org.gbif.dwca.io.ArchiveFactory;
-import org.gbif.dwca.io.ArchiveFile;
-import org.gbif.dwca.io.UnsupportedArchiveException;
+import org.gbif.dwc.text.Archive;
+import org.gbif.dwc.text.ArchiveFactory;
+import org.gbif.dwc.text.ArchiveFile;
+import org.gbif.dwc.text.UnsupportedArchiveException;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.DataDir;
 import org.gbif.ipt.model.ExcelFileSource;
@@ -33,7 +33,6 @@ import org.gbif.ipt.service.SourceException;
 import org.gbif.ipt.service.manage.SourceManager;
 import org.gbif.utils.file.ClosableIterator;
 import org.gbif.utils.file.ClosableReportingIterator;
-import org.gbif.utils.file.csv.UnkownDelimitersException;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -331,10 +330,6 @@ public class SourceManagerImpl extends BaseManager implements SourceManager {
     } catch (UnsupportedArchiveException e) {
       // fine, cant read it with dwca library, but might still be a valid file for manual setup
       log.warn(e.getMessage());
-    } catch (UnkownDelimitersException e) {
-      // this file is invalid
-      log.warn(e.getMessage());
-      throw new ImportException(e);
     }
     return src;
   }
@@ -400,9 +395,7 @@ public class SourceManagerImpl extends BaseManager implements SourceManager {
       // test sql
       if (StringUtils.trimToNull(ss.getSql()) != null) {
         stmt = con.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-        if ((ss.getJdbcDriver() != null) && !ss.getJdbcDriver().contains("odbc")) {
-            stmt.setFetchSize(FETCH_SIZE);
-        }
+        stmt.setFetchSize(FETCH_SIZE);
         rs = stmt.executeQuery(ss.getSqlLimited(FETCH_SIZE));
         // get number of columns
         ResultSetMetaData meta = rs.getMetaData();
@@ -503,9 +496,7 @@ public class SourceManagerImpl extends BaseManager implements SourceManager {
       if (con != null) {
         // test sql
         stmt = con.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-        if ((source.getJdbcDriver() != null) && !source.getJdbcDriver().contains("odbc")) {
-            stmt.setFetchSize(1);
-        }
+        stmt.setFetchSize(1);
         rs = stmt.executeQuery(source.getSqlLimited(1));
         // get column metadata
         ResultSetMetaData meta = rs.getMetaData();
@@ -679,19 +670,14 @@ public class SourceManagerImpl extends BaseManager implements SourceManager {
   private List<String[]> peek(FileSource source, int rows) {
     List<String[]> preview = Lists.newArrayList();
     if (source != null) {
-      ClosableReportingIterator<String[]> iter = null;
       try {
-        iter = source.rowIterator();
+        Iterator<String[]> iter = source.rowIterator();
         while (rows > 0 && iter.hasNext()) {
           rows--;
           preview.add(iter.next());
         }
       } catch (Exception e) {
         log.warn("Cant peek into source " + source.getName(), e);
-      } finally {
-        if (iter != null) {
-          iter.close();
-        }
       }
     }
 
@@ -708,9 +694,7 @@ public class SourceManagerImpl extends BaseManager implements SourceManager {
       if (con != null) {
         // test sql
         stmt = con.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-        if ((source.getJdbcDriver() != null) && !source.getJdbcDriver().contains("odbc")) {
-            stmt.setFetchSize(rows);
-        }
+        stmt.setFetchSize(rows);
         rs = stmt.executeQuery(source.getSqlLimited(rows + 1));
         // loop over result
         while (rows > 0 && rs.next()) {

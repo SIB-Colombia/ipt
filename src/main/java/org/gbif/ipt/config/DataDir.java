@@ -9,9 +9,8 @@ import org.gbif.ipt.utils.InputStreamUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.util.Random;
-import javax.validation.constraints.NotNull;
+import javax.annotation.Nullable;
 
 import com.google.inject.Singleton;
 import org.apache.commons.io.FileUtils;
@@ -43,49 +42,28 @@ public class DataDir {
   private DataDir() {
   }
 
-  /**
-   * Build and configure new IPT Data Directory instance from location settings file.
-   *
-   * @param dataDirSettingFile location settings file specifying location of existing IPT data directory
-   *
-   * @return IPT Data Directory instance
-   */
   public static DataDir buildFromLocationFile(File dataDirSettingFile) {
     DataDir dd = new DataDir();
     dd.dataDirSettingFile = dataDirSettingFile;
     if (dataDirSettingFile != null && dataDirSettingFile.exists()) {
+      // a datadir has been configured already. Lets see where that is
       String dataDirPath = null;
       try {
-        dataDirPath = StringUtils.trimToNull(FileUtils.readFileToString(dataDirSettingFile, "UTF-8"));
+        dataDirPath = StringUtils.trimToNull(FileUtils.readFileToString(dataDirSettingFile));
         if (dataDirPath != null) {
           log.info("IPT Data Directory configured at " + dataDirPath);
           dd.dataDir = new File(dataDirPath);
         }
       } catch (IOException e) {
         log.error(
-          "Failed to read the IPT Data Directory location settings file in WEB-INF at " + dataDirSettingFile.getAbsolutePath(), e);
+          "Failed to read the datadir location settings file in WEB-INF at " + dataDirSettingFile.getAbsolutePath(), e);
       }
     } else {
-      log.warn("IPT Data Directory location settings file in WEB-INF not found. Continue without data directory.");
+      log.warn("Datadir location settings file in WEB-INF not found. Continue without data directory.");
     }
     return dd;
   }
 
-  /**
-   * Build and configure new IPT Data Directory instance from specified path.
-   *
-   * @param dataDirPath location of existing IPT Data Directory
-   *
-   * @return IPT Data Directory instance
-   */
-  public static DataDir buildFromString(String dataDirPath) {
-    DataDir dd = new DataDir();
-    if (dataDirPath != null) {
-      log.info("IPT Data Directory configured at " + dataDirPath);
-      dd.dataDir = new File(dataDirPath);
-    }
-    return dd;
-  }
 
   private void assureDirExists(File f) {
     if (f != null && !f.exists()) {
@@ -185,51 +163,73 @@ public class DataDir {
   }
 
   /**
-   * Retrieves published DwC-A file for a specific version of a resource.
-   *
-   * @param resourceName resource short name
-   * @param version      version
-   *
-   * @return DwC-A file having specific version
-   */
-  public File resourceDwcaFile(@NotNull String resourceName, @NotNull BigDecimal version) {
-    String fn = "dwca-" + version.toPlainString() + ".zip";
-    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
-  }
-
-  /**
-   * Retrieves DwC-A file for a resource.
+   * Retrieves DwC-A file for the latest published version of the resource.
    *
    * @param resourceName resource short name
    *
-   * @return DwC-A file having specific version
+   * @return latest published version of DwC-A file
    */
-  public File resourceDwcaFile(@NotNull String resourceName) {
+  public File resourceDwcaFile(String resourceName) {
     return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + DWCA_FILENAME);
   }
 
   /**
-   * Retrieves published EML file for a specific version of a resource.
+   * Retrieves published DwC-A file for a resource.
+   * Specific versions can also be requested depending on the parameter "version". If no specific version is
+   * requested, the latest published version (dwca.zip) is used.
    *
    * @param resourceName resource short name
    * @param version      version
    *
-   * @return EML file having specific version
+   * @return DwC-A file having specific version, defaulting to latest published version if no version specified
    */
-  public File resourceEmlFile(@NotNull String resourceName, @NotNull BigDecimal version) {
-    String fn = "eml-" + version.toPlainString() + ".xml";
+  public File resourceDwcaFile(String resourceName, @Nullable Integer version) {
+    String fn;
+    if (version == null) {
+      fn = DWCA_FILENAME;
+    } else {
+      fn = "dwca-" + version + ".zip";
+    }
     return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
   }
 
   /**
-   * Retrieves EML file for a resource.
+   * Retrieves file that stores information about how many records were published for a version of a resource.
+   * If no specific version is requested, null is returned.
    *
    * @param resourceName resource short name
+   * @param version      version
    *
-   * @return interim EML file for resource
+   * @return file for version, or null if no version number was specified
    */
-  public File resourceEmlFile(@NotNull String resourceName) {
-    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + EML_XML_FILENAME);
+  public File resourceCountFile(String resourceName, @Nullable Integer version) {
+    String fn;
+    if (version == null) {
+      return null;
+    } else {
+      fn = ".recordspublished-" + version;
+    }
+    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
+  }
+
+  /**
+   * Retrieves file for the latest published version of the EML file representing the resource metadata in XML format.
+   * Specific versions can also be resolved depending on the parameter "version". If no specific version is
+   * requested, or if the version requested is 0, the interim eml.xml without a version number is used.
+   *
+   * @param resourceName resource short name
+   * @param version      version
+   *
+   * @return EML file having specific version, defaulting to interim eml.xml without a version number if none specified
+   */
+  public File resourceEmlFile(String resourceName, @Nullable Integer version) {
+    String fn;
+    if (version == null) {
+      fn = EML_XML_FILENAME;
+    } else {
+      fn = "eml-" + version + ".xml";
+    }
+    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
   }
 
   public File resourceFile(Resource resource, String path) {
@@ -264,15 +264,66 @@ public class DataDir {
   }
 
   /**
-   * Retrieves published RTF file for a specific version of a resource.
+   * Retrieves file for the latest published version of the RFT file representing the EML metadata in RTF format.
+   *
+   * @param resourceName resource short name
+   *
+   * @return latest published version of RTF file
+   */
+  public File resourceRtfFile(String resourceName) {
+    String fn = resourceName + ".rtf";
+    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
+  }
+  
+  /**
+   * Retrieves file for the latest published version of the RFT file representing the EML metadata in RTF format.
+   *
+   * @param resourceName resource short name
+   *
+   * @return latest published version of RTF file
+   */
+  public File resourcePdfFile(String resourceName) {
+    String fn = resourceName + ".pdf";
+    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
+  }
+  
+  /**
+   * Retrieves file for the latest published version of the PDF file representing the EML metadata in PDF format.
+   * Specific versions can also be resolved depending on the parameter "version". If no specific version is
+   * requested, the latest published version is used.
+   *
+   * @param resourceName resource short name
+   * @param version      version
+   *
+   * @return PDF file having specific version, defaulting to latest published version if no version specified
+   */
+  public File resourcePdfFile(String resourceName, @Nullable String nameCert) {
+    String fn;
+    if (nameCert == null) {
+      fn = resourceName + ".pdf";
+    } else {
+      fn = resourceName + "-" + nameCert + ".pdf";
+    }
+    return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
+  }
+
+  /**
+   * Retrieves file for the latest published version of the RFT file representing the EML metadata in RTF format.
+   * Specific versions can also be resolved depending on the parameter "version". If no specific version is
+   * requested, the latest published version is used.
    *
    * @param resourceName resource short name
    * @param version      version
    *
    * @return RTF file having specific version, defaulting to latest published version if no version specified
    */
-  public File resourceRtfFile(@NotNull String resourceName, @NotNull BigDecimal version) {
-    String fn = resourceName + "-" + version.toPlainString() + ".rtf";
+  public File resourceRtfFile(String resourceName, @Nullable Integer version) {
+    String fn;
+    if (version == null) {
+      fn = resourceName + ".rtf";
+    } else {
+      fn = resourceName + "-" + version + ".rtf";
+    }
     return dataFile(RESOURCES_DIR + "/" + resourceName + "/" + fn);
   }
 

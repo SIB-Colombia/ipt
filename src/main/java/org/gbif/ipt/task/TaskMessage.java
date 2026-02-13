@@ -2,22 +2,26 @@ package org.gbif.ipt.task;
 
 import java.util.Date;
 
-import javax.validation.constraints.NotNull;
-
 import org.apache.log4j.Level;
 
-/**
- * A message used in reporting a task's process, which has a level of severity, timestamp, and message.
- */
 public class TaskMessage {
 
   public final Level level;
   public final long timestamp;
   public final String message;
+  public final String[] params;
 
   public TaskMessage(Level level, String message) {
     this.level = level;
     this.message = message;
+    this.params = new String[0];
+    this.timestamp = new Date().getTime();
+  }
+
+  public TaskMessage(Level level, String message, String[] params) {
+    this.level = level;
+    this.message = message;
+    this.params = params;
     this.timestamp = new Date().getTime();
   }
 
@@ -25,17 +29,18 @@ public class TaskMessage {
     return new Date(timestamp);
   }
 
-  @NotNull
   public Level getLevel() {
     return level;
   }
 
-  @NotNull
   public String getMessage() {
     return message;
   }
 
-  @NotNull
+  public String[] getParams() {
+    return params;
+  }
+
   public long getTimestamp() {
     return timestamp;
   }

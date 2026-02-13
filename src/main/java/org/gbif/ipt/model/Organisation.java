@@ -9,14 +9,10 @@
  */
 package org.gbif.ipt.model;
 
-import org.gbif.ipt.config.Constants;
-import org.gbif.ipt.model.voc.DOIRegistrationAgency;
-
 import java.io.Serializable;
 import javax.annotation.Nullable;
 
 import com.google.common.base.Objects;
-import com.google.common.base.Strings;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 
@@ -25,7 +21,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
  */
 public class Organisation extends AgentBase implements Serializable {
 
-  private static final long serialVersionUID = 2283765436256564L;
+  private static final long serialVersionUID = 2238765436256564L;
 
   private Password password = new Password();
   private String alias;
@@ -33,14 +29,6 @@ public class Organisation extends AgentBase implements Serializable {
   private String nodeName;
   private String nodeContactEmail;
   private boolean canHost;
-  private boolean agencyAccountPrimary;
-  private DOIRegistrationAgency doiRegistrationAgency;
-  private String agencyAccountUsername;
-  private Password agencyAccountPassword;
-  private String doiPrefix;
-
-  public Organisation() {
-  }
 
   @Override
   public boolean equals(Object obj) {
@@ -89,66 +77,16 @@ public class Organisation extends AgentBase implements Serializable {
   @Nullable
   public String getPassword() {
     if (password != null) {
-      return Strings.emptyToNull(password.password);
+      return password.password;
     }
     return null;
   }
 
   /**
-   * @return the DOI Registration Agency
-   */
-  @Nullable
-  public DOIRegistrationAgency getDoiRegistrationAgency() {
-    return doiRegistrationAgency;
-  }
-
-  /**
-   * @return the DOI Registration Agency account username
-   */
-  @Nullable
-  public String getAgencyAccountUsername() {
-    return agencyAccountUsername;
-  }
-
-  /**
-   * @return the DOI Registration Agency account password
-   */
-  @Nullable
-  public String getAgencyAccountPassword() {
-    if (agencyAccountPassword != null) {
-      return Strings.emptyToNull(agencyAccountPassword.password);
-    }
-    return null;
-  }
-
-  /**
-   * @return the DOI prefix that has been assigned to the organization
-   */
-  @Nullable
-  public String getDoiPrefix() {
-    return doiPrefix;
-  }
-
-  /**
-   * @return true if datasets can be registered against this organization during registration, false otherwise.
+   * @return the canHost
    */
   public boolean isCanHost() {
     return canHost;
-  }
-
-  public void setCanHost(boolean canHost) {
-    this.canHost = canHost;
-  }
-
-  /**
-   * @return true if this account is the only one used by the IPT for registering DOIs, false otherwise.
-   */
-  public boolean isAgencyAccountPrimary() {
-    return agencyAccountPrimary;
-  }
-
-  public void setAgencyAccountPrimary(boolean agencyAccountPrimary) {
-    this.agencyAccountPrimary = agencyAccountPrimary;
   }
 
   /**
@@ -156,6 +94,13 @@ public class Organisation extends AgentBase implements Serializable {
    */
   public void setAlias(@Nullable String alias) {
     this.alias = StringUtils.trimToNull(alias);
+  }
+
+  /**
+   * @param canHost the canHost to set
+   */
+  public void setCanHost(boolean canHost) {
+    this.canHost = canHost;
   }
 
   /**
@@ -201,76 +146,4 @@ public class Organisation extends AgentBase implements Serializable {
     return ToStringBuilder.reflectionToString(this);
   }
 
-  /**
-   * @param doiRegistrationAgency the DOI Registration Agency the organisation has an account with
-   */
-  public void setDoiRegistrationAgency(@Nullable DOIRegistrationAgency doiRegistrationAgency) {
-    this.doiRegistrationAgency = doiRegistrationAgency;
-  }
-
-  /**
-   * @param agencyAccountUsername the DOI Registration Agency account username
-   */
-  public void setAgencyAccountUsername(@Nullable String agencyAccountUsername) {
-    this.agencyAccountUsername = StringUtils.trimToNull(agencyAccountUsername);
-  }
-
-  /**
-   * @param agencyAccountPassword the DOI Registration Agency account password
-   */
-  public void setAgencyAccountPassword(@Nullable String agencyAccountPassword) {
-    if (this.agencyAccountPassword == null) {
-      this.agencyAccountPassword = new Password();
-    }
-    this.agencyAccountPassword.password = agencyAccountPassword;
-  }
-
-  /**
-   * @param doiPrefix the DOI Prefix that has been assigned to the organization
-   */
-  public void setDoiPrefix(@Nullable String doiPrefix) {
-    this.doiPrefix = StringUtils.trimToNull(doiPrefix);
-  }
-
-  /**
-   * @return test DOI prefix (used in test registrations for both DataCite and EZID)
-   */
-  public String getTestDoiPrefix() {
-    return Constants.TEST_DOI_PREFIX;
-  }
-
-  /**
-   * Create new Organisation by cloning another.
-   *
-   * @param another Organisation to clone from
-   */
-  public Organisation(Organisation another) {
-    setKey(another.getKey().toString());
-    setName(another.getName());
-
-    // fields that can be edited in IPT
-    setAlias(another.getAlias());
-    setPassword(another.getPassword());
-    setCanHost(another.isCanHost());
-    setAgencyAccountPrimary(another.isAgencyAccountPrimary());
-    setDoiRegistrationAgency(another.getDoiRegistrationAgency());
-    setAgencyAccountUsername(another.getAgencyAccountUsername());
-    setAgencyAccountPassword(another.getAgencyAccountPassword());
-    setDoiPrefix(another.getDoiPrefix());
-
-    // fields that cannot be edited in IPT
-    setDescription(another.getDescription());
-    setHomepageURL(another.getHomepageURL());
-    setPrimaryContactType(another.getPrimaryContactType());
-    setPrimaryContactName(another.getPrimaryContactName());
-    setPrimaryContactFirstName(another.getPrimaryContactFirstName());
-    setPrimaryContactLastName(another.getPrimaryContactLastName());
-    setPrimaryContactDescription(another.getPrimaryContactDescription());
-    setPrimaryContactAddress(another.getPrimaryContactAddress());
-    setPrimaryContactEmail(another.getPrimaryContactEmail());
-    setPrimaryContactPhone(another.getPrimaryContactPhone());
-    setNodeKey(another.getNodeKey());
-    setNodeName(another.getNodeName());
-    setNodeContactEmail(another.getNodeContactEmail());
-  }
 }

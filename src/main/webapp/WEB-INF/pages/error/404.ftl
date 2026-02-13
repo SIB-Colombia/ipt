@@ -1,4 +1,4 @@
-[#ftl output_format="HTML"]
+[#ftl]
 [#include "/WEB-INF/pages/inc/header.ftl"/]
  <title>[@s.text name="404.title"/]</title>
 [#include "/WEB-INF/pages/inc/menu.ftl"/]

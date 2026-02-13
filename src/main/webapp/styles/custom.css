@@ -5,181 +5,69 @@
  they can create their own modernizr.js with the desired supported elements. They only have to replace the 'default'
  file with their own.
 */
-@import url('https://fonts.googleapis.com/css?family=Open+Sans:400,400i,700,700i');
-
-
-
 a {
-  color: #2f4f4f;
   font-weight: normal;
+  color: #1C4C5C;
 }
-
-body {
-    font: 13px/1.5 'Open Sans','Helvetica Neue', Arial, 'Liberation Sans', FreeSans, sans-serif;
+a.imglink {
+  font-size: medium;
 }
+a.overlink {
+  font-size: medium;
+}
+a:visited{ color: #007094;}
 .green{
-  color: #929292;
+  color: #008959;
 }
 #region-menu nav ul li.current {
-  background-color: #929292;
+  background-color: #AADFF2; 
 }
 #region-content h1 {
-  color: #929292;
+  color: #29ABE2;
 }
 div.groupmenu ul li a {
-  color: #929292;
 }
-table#rtable thead{
-  background-color: #E9E9E9;
+table.dataTable thead{
+  padding: 10px;
 }
 .dataTables_filter {
-  background-color: #E9E9E9;
 }
 tr.even td.sorting_1 {
-  background-color: #EBEBEB;
+  background-color: #E6F5EB;
 }
 .actionMessage{
-  color: #929292;
-  background-color: #E9E9E9;
+  color: #008959;
+  background-color: #dbf0e8;
 }
-.site-name-slogan {
-    margin-top: 5px;
-    float: left;
-    display: none;
+#zone-content{
 }
-#language-menu {
-    background-color: #fff;
-    /* -webkit-border-radius: 0 0 12px 12px; */
-    /* border-radius: 0 0 12px 12px; */
-    padding: 10px;
-    position: relative;
-    float: right;
-    -webkit-box-shadow: 0px 0px 8px 0px rgba(200, 200, 200, 0.4);
-    box-shadow: 0px 0px 8px 0px rgba(200, 200, 200, 0.4);
-    font-size: 0.9em;
+h1{
+  margin-bottom: 0px;
 }
-Body {
-  padding: 0px;
-  margin: 0px;
-  height: 100%;
-  background-color:#d4d4d4;
-  color: #666;
+#region-menu{
+  font-size: 1.15em;
+margin-top: 60px;
+height: 90px;
+width: 505px;
+padding-right: 20px;
 }
 
-/*
-table.display td {
-    padding: 10px 10px;
-    vertical-align: middle;
+div.resourceOverview .bodyOverview p{
+  font-size: 0.95em !important;
 }
-*/
-tr.odd td.sorting_1 {
-    background-color: #E2E2E2;
+#setup h2{
+   -moz-border-radius: 0 0 20px 20px ;
+  border-radius: 0 0 20px 20px ;
+  background:rgba(255,255,255, 0.2);
+  -webkit-box-shadow:  0px 0px 10px 0px rgba(200, 200, 200, 0.2);
+  box-shadow:  0px 0px 10px 0px rgba(200, 200, 200, 0.2);
+  padding:25px;
 }
-
-.dataTables_info {
-    width: 60%;
-    float: left;
-    padding: 10PX;
+body{ font-size: 75%; line-height: 1.4em;}
+#region-content h1{text-transform: none;}
+p+form{
+  -moz-border-radius: 20px !important;
+  border-radius: 20px !important ;
 }
-.dataTables_paginate {
-    float: right;
-    text-align: right;
-    padding: 10px;
-}
-#region-content p {
-    font-size: 0.9em;
-    padding: 10px;
-}
-#region-content h1 {
-    color: #929292;
-    padding: 10px;
-}
-.sidebar-nav li a:hover {
-  text-decoration: none;
-  color: #666;
-  background: #F4F4F4;
-}
-.warn, .WARN {
-    color: orangered;
-}
-#zone-credit {
-    background: #333;
-}
-#region-user-second a {
-  color: #6E6E6E;
-  text-decoration: underline;
-}
-#zone-footer ul li a {
-    color: #333;
-    text-decoration: underline;
-    font-size: 1em;
-}
-#zone-footer a:hover {
-    opacity: .6;
-}
-h3.subTitle {
-    display: block;
-    margin-top: 10px;
-    font-family: "Arial", sans-serif;
-    font-size: 1.2em;
-    padding: 10px;
-}
-div.definition div.body div.details {
-    font-size: 0.9em;
-    padding: 10px;
-}
-div.requiredMapping {
-  background-color: #EBEBEB;
-}
-
-/* table.display thead th {
-    padding: 5px 11px 5px 5px;
-    border-bottom: 1px solid #333;
-    font-weight: bold;
-    cursor: pointer;
-}
-*/
-.subTitle {
-    margin-bottom: 5px;
-    color: #333;
-    padding:10px;
-}
-div.buttons {
-    min-width: 200px;
-    margin-top: 10px;
-    float: left;
-    padding: 10px;
-}
-tr.rowInError {
-    color: coral;
-}
-.footer-sib {
-    /*padding:10px;*/
-    display: block;
-    margin: auto;
-}
-.icon-gbif {
-    background-image: url(../images/icons/gbif-peque.png);
-}
-#coreID {
-    color: darkorange;
-}
-span.doi {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    color: white;
-    background: darkorange;
-    font-size: 13px;
-    font-style: normal;
-    text-decoration: none;
-    padding: 2px 0px 2px 4px;
-    border-color: darkorange;
-    border-style: solid;
-    border-width: 1px;
-}
-ul.horizontal_graph .grey_bar {
-    background-color: #E9E9E9;
-    border-radius: 1px;
-    display: inline-block;
-    height: 3px;
-    margin: 0 0 2px;
-}
+.round h1{-moz-border-radius: 20px ;
+  border-radius: 20px !important ;}

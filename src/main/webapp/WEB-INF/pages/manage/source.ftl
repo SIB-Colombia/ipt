@@ -46,41 +46,20 @@ $(document).ready(function(){
                 <tr><th><@s.text name='manage.source.file'/></th><td>${(source.file.getAbsolutePath())!}</td></tr>
                 <tr><th><@s.text name='manage.source.size'/></th><td>${source.fileSizeFormatted!"???"}</td></tr>
                 <tr><th><@s.text name='manage.source.rows'/></th><td>${source.rows!"???"}</td></tr>
-                <tr><th><@s.text name='manage.source.modified'/></th><td>${(source.lastModified?datetime?string.medium)!}</td></tr>
+                <tr><th><@s.text name='manage.source.modified'/></th><td>${(source.lastModified?datetime?string)!}</td></tr>
                 <#if (logExists)>
                     <tr><th><@s.text name='manage.source.source.log'/></th><td><a href="${baseURL}/sourcelog.do?r=${resource.shortname}&s=${source.name}"><@s.text name='manage.source.download'/></a></td></tr>
                 </#if>
               <#else>
               </#if>
             </table>
-            <table class="bottomButtons">
-              <tr>
-                <th>
-                  <@s.submit cssClass="button" name="analyze" key="button.analyze"/>
-                  <!-- preview icon is taken from Gentleface Toolbar Icon Set available from http://gentleface.com/free_icon_set.html licensed under CC-BY -->
-                  <a href="#" id="peekBtn" class="icon icon-preview peekBtn"/>
-                </th>
-              </tr>
-            </table>
+            <div class="buttons">
+              <@s.submit cssClass="button" name="analyze" key="button.analyze"/>
+		 		      <@s.submit cssClass="button" id="peekBtn" name="peek" key="button.preview"/>
+            </div>
           </div>
         </div>
       </div>
-
-      <#-- inputs used by multiple source types -->
-      <#macro multivalue>
-        <@input name="source.multiValueFieldsDelimitedBy" help="i18n" helpOptions={"|":"[ | ] Pipe",";":"[ ; ] Semicolon",",":"[ , ] Comma"}/>
-      </#macro>
-      <#macro dateFormat>
-        <@input name="source.dateFormat" help="i18n" helpOptions={"YYYY-MM-DD":"ISO format: YYYY-MM-DD","MM/DD/YYYY":"US dates: MM/DD/YYYY","DD.MM.YYYY":"DD.MM.YYYY"}/>
-      </#macro>
-      <#macro encoding>
-        <@input name="source.encoding" help="i18n" helpOptions={"UTF-8":"UTF-8","Latin1":"Latin 1","Cp1252":"Windows1252"}/>
-      </#macro>
-      <#macro headerLines>
-        <@input name="source.ignoreHeaderLines" help="i18n" helpOptions={"0":"None","1":"Single Header row"}/>
-      </#macro>
-
-
         <div class="clearfix" style="margin-top: 40px;">
 
           <#if source.isSqlSource()>
@@ -109,26 +88,20 @@ $(document).ready(function(){
             </div>
             </#if>
               <div class="halfcolumn">
-                <@encoding/>
+                <@input name="source.encoding" help="i18n" helpOptions={"UTF-8":"UTF-8","Latin1":"Latin 1","Cp1252":"Windows1252"}/>
               </div>
               <div class="halfcolumn">
-                <@dateFormat/>
-              </div>
-              <div class="halfcolumn">
-                <@multivalue/>
-              </div>
-              <div class="halfcolumn">
+                <@input name="source.dateFormat" help="i18n" helpOptions={"YYYY-MM-DD":"ISO format: YYYY-MM-DD","MM/DD/YYYY":"US dates: MM/DD/YYYY","DD.MM.YYYY":"DD.MM.YYYY"}/>
               </div>
           <#elseif source.isExcelSource()>
           <#-- excel source -->
               <div class="halfcolumn">
-                <@headerLines/>
+                <@input name="source.ignoreHeaderLines" help="i18n" helpOptions={"0":"None","1":"Single Header row"} i18nkey="fileSource.ignoreHeaderLines"/>
               </div>
               <div class="halfcolumn">
                 <@select name="source.sheetIdx" options=source.sheets() value="${source.sheetIdx}" i18nkey="excelSource.sheets" />
               </div>
               <div class="halfcolumn">
-                <@multivalue/>
               </div>
               <div class="halfcolumn">
               </div>
@@ -136,7 +109,7 @@ $(document).ready(function(){
           <#else>
           <#-- file source -->
               <div class="halfcolumn">
-                <@headerLines/>
+                <@input name="fileSource.ignoreHeaderLines" help="i18n" helpOptions={"0":"None","1":"Single Header row"}/>
               </div>
               <div class="halfcolumn">
               </div>
@@ -147,15 +120,10 @@ $(document).ready(function(){
                 <@input name="fileSource.fieldsEnclosedByEscaped" help="i18n" helpOptions={"":"None","&quot;":"Double Quote","'":"Single Quote"}/>
               </div>
               <div class="halfcolumn">
-                <@multivalue/>
+                <@input name="source.encoding" help="i18n" helpOptions={"UTF-8":"UTF-8","Latin1":"Latin 1","Cp1252":"Windows1252"}/>
               </div>
               <div class="halfcolumn">
-                <@encoding/>
-              </div>
-              <div class="halfcolumn">
-                <@dateFormat/>
-              </div>
-              <div class="halfcolumn">
+                <@input name="source.dateFormat" help="i18n" helpOptions={"YYYY-MM-DD":"ISO format: YYYY-MM-DD","MM/DD/YYYY":"US dates: MM/DD/YYYY","DD.MM.YYYY":"DD.MM.YYYY"}/>
               </div>
           </#if>
 

@@ -18,14 +18,9 @@ import org.gbif.api.vocabulary.DatasetSubtype;
 import org.gbif.common.parsers.CountryParser;
 import org.gbif.common.parsers.core.ParseResult;
 import org.gbif.ipt.config.AppConfig;
-import org.gbif.ipt.config.ConfigWarnings;
 import org.gbif.ipt.config.Constants;
-import org.gbif.ipt.model.Organisation;
 import org.gbif.ipt.model.Resource;
 import org.gbif.ipt.model.Resource.CoreRowType;
-import org.gbif.ipt.model.voc.IdentifierStatus;
-import org.gbif.ipt.model.voc.MetadataSection;
-import org.gbif.ipt.service.InvalidConfigException;
 import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.admin.VocabulariesManager;
 import org.gbif.ipt.service.manage.ResourceManager;
@@ -38,74 +33,61 @@ import org.gbif.metadata.eml.Agent;
 import org.gbif.metadata.eml.Eml;
 import org.gbif.metadata.eml.JGTICuratorialUnitType;
 import org.gbif.metadata.eml.TemporalCoverageType;
-import org.gbif.metadata.eml.UserId;
 
-import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
-import java.util.TreeMap;
+import java.util.Set;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.google.inject.Inject;
-import com.google.inject.Singleton;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.log4j.Logger;
 
 public class MetadataAction extends ManagerBaseAction {
-
-  private static final Logger LOG = Logger.getLogger(MetadataAction.class);
-
 
   private final ResourceValidator validatorRes = new ResourceValidator();
   private final EmlValidator emlValidator;
   private final VocabulariesManager vocabManager;
-  private static final String LICENSES_PROPFILE_PATH = "/org/gbif/metadata/eml/licenses.properties";
-  private static final String LICENSE_NAME_PROPERTY_PREFIX = "license.name.";
-  private static final String LICENSE_TEXT_PROPERTY_PREFIX = "license.text.";
-  private static final String DIRECTORIES_PROPFILE_PATH = "/org/gbif/metadata/eml/UserDirectories.properties";
 
-  private MetadataSection section = MetadataSection.BASIC_SECTION;
-  private MetadataSection next = MetadataSection.GEOGRAPHIC_COVERAGE_SECTION;
+  private String section = "basic";
+  private String next = "additional";
   private Map<String, String> languages;
   private Map<String, String> countries;
   private Map<String, String> ranks;
   private Map<String, String> roles;
+  private Map<String, String> licenses;
   private Map<String, String> preservationMethods;
   private Map<String, String> types;
   private Map<String, String> datasetSubtypes;
+  //CR-SiB
+  private Map<String, String> authorities;
+  private String resourceHasCore;
   private Map<String, String> frequencies;
-  private Map<String, String> organisations;
 
   // to group dataset subtype vocabulary keys
   private List<String> checklistSubtypeKeys;
   private List<String> occurrenceSubtypeKeys;
 
   private static final CountryParser COUNTRY_PARSER = CountryParser.getInstance();
-
-  private Agent primaryContact;
-  private boolean doiReservedOrAssigned = false;
-  private ConfigWarnings warnings;
-  private static Properties licenseProperties;
-  private static Properties directoriesProperties;
-  private static Map<String, String> licenses;
-  private static Map<String, String> licenseTexts;
-  private static Map<String, String> userIdDirectories;
+  /*
+  private static final List<String> SECTIONS = Arrays
+    .asList("basic", "geocoverage", "taxcoverage", "tempcoverage", "keywords", "parties", "project", "methods",
+      "citations", "collections", "physical", "additional");
+  */
+  
+  private static final List<String> SECTIONS = Arrays
+		    .asList("basic", "additional", "geocoverage", "taxcoverage", "tempcoverage", "methods", "collections", "project", "keywords", "parties");
 
   @Inject
   public MetadataAction(SimpleTextProvider textProvider, AppConfig cfg, RegistrationManager registrationManager,
-    ResourceManager resourceManager, VocabulariesManager vocabManager, ConfigWarnings warnings) {
+    ResourceManager resourceManager, VocabulariesManager vocabManager) {
     super(textProvider, cfg, registrationManager, resourceManager);
     this.vocabManager = vocabManager;
     this.emlValidator = new EmlValidator(cfg, registrationManager, textProvider);
-    this.warnings = warnings;
   }
 
   /**
@@ -114,9 +96,16 @@ public class MetadataAction extends ManagerBaseAction {
   public Map<String, String> getCountries() {
     return countries;
   }
+  
+  /**
+   * @return a map of authorities
+   */
+  public Map<String, String> getAuthorities() {
+    return authorities;
+  }
 
   public String getCurrentSideMenu() {
-    return section.getName();
+    return section;
   }
 
   public Eml getEml() {
@@ -140,19 +129,18 @@ public class MetadataAction extends ManagerBaseAction {
   }
 
   /*
-   * Called from Basic Metadata page.
-   *
-   * Determine which license is specified in the intellectual rights. If the intellectual rights contains the name of
-   * a license the IPT supports (e.g. CC-BY 4.0), the key corresponding to that license (e.g. ccby) is returned. This
-   * is used to pre-select the license drop down when the basic metadata page loads.
+   * Return the text of the license through the value of the map.
    */
-  public String getLicenseKeySelected() {
+  public String getLicenseName() {
     String licenseText = resource.getEml().getIntellectualRights();
-    if (!Strings.isNullOrEmpty(licenseText)) {
-      for (Map.Entry<String, String> entry: licenses.entrySet()) {
-        String licenseName = entry.getValue();
-        if (!Strings.isNullOrEmpty(licenseName) && licenseText.contains(licenseName)) {
-          return entry.getKey();
+    if (licenseText != null) {
+      Set<String> keys = licenses.keySet();
+      Iterator<String> it = keys.iterator();
+      licenseText = licenseText.trim().toLowerCase();
+      while (it.hasNext()) {
+        String licenseName = it.next();
+        if (licenses.get(licenseName).equalsIgnoreCase(licenseText)) {
+          return licenseName;
         }
       }
     }
@@ -163,15 +151,11 @@ public class MetadataAction extends ManagerBaseAction {
     return licenses;
   }
 
-  public Map<String, String> getLicenseTexts() {
-    return licenseTexts;
-  }
-
   /**
    * Returns a Map containing dataset subtype entries. The entries returned depending on the core type.
-   * For example, if the core type is Occurrence, the Map will only contain occurrence dataset subtypes.
+   * For exmaple, if the core type is Occurrence, the Map will only contain occurrence dataset subtypes.
    * This method is called by Struts.
-   *
+   * 
    * @return Map of dataset subtypes
    */
   public Map<String, String> getListSubtypes() {
@@ -182,8 +166,6 @@ public class MetadataAction extends ManagerBaseAction {
           return getChecklistSubtypesMap();
         } else if (Constants.DWC_ROWTYPE_OCCURRENCE.toLowerCase().contains(core)) {
           return getOccurrenceSubtypesMap();
-        } else if (Constants.DWC_ROWTYPE_EVENT.toLowerCase().contains(core)) {
-          return getEmptySubtypeMap(); // because there are currently no dataset subtypes for sampling event datasets
         }
       }
     } else {
@@ -191,8 +173,6 @@ public class MetadataAction extends ManagerBaseAction {
         return getChecklistSubtypesMap();
       } else if (resource.getCoreType().equalsIgnoreCase(CoreRowType.OCCURRENCE.toString())) {
         return getOccurrenceSubtypesMap();
-      } else if (resource.getCoreType().equalsIgnoreCase(CoreRowType.SAMPLINGEVENT.toString())) {
-        return getEmptySubtypeMap(); // because there are currently no dataset subtypes for sampling event datasets
       } else if (CoreRowType.OTHER.toString().equalsIgnoreCase(resource.getCoreType())) {
         return getEmptySubtypeMap();
       }
@@ -209,7 +189,7 @@ public class MetadataAction extends ManagerBaseAction {
   }
 
   public String getNext() {
-    return next.getName();
+    return next;
   }
 
   /**
@@ -236,7 +216,7 @@ public class MetadataAction extends ManagerBaseAction {
   }
 
   public String getSection() {
-    return section.getName();
+    return section;
   }
 
   public Map<String, String> getTempTypes() {
@@ -250,241 +230,216 @@ public class MetadataAction extends ManagerBaseAction {
   @Override
   public void prepare() {
     super.prepare();
-    // take the section parameter from the requested url
-    section = MetadataSection.fromName(StringUtils.substringBetween(req.getRequestURI(), "metadata-", "."));
+    // somehow the action params in struts.xml dont seem to work right
+    // we therefore take the section parameter from the requested url
+    section = StringUtils.substringBetween(req.getRequestURI(), "metadata-", ".");
+    int idx = SECTIONS.indexOf(section);
+    if (idx < 0 || idx == SECTIONS.size()) {
+      idx = 0;
+    }
+    next = idx + 1 < SECTIONS.size() ? SECTIONS.get(idx + 1) : SECTIONS.get(0);
 
-    switch (section) {
-      case BASIC_SECTION:
+    // licenses - Additional Metadata Page
+    licenses = new LinkedHashMap<String, String>();
+    licenses.put(getText("eml.intellectualRights.nolicenses"), "");
+    licenses
+      .put(getText("eml.intellectualRights.license.cczero"), getText("eml.intellectualRights.license.cczero.text"));
+    licenses.put(getText("eml.intellectualRights.license.pddl"), getText("eml.intellectualRights.license.pddl.text"));
+    licenses.put(getText("eml.intellectualRights.license.odcby"), getText("eml.intellectualRights.license.odcby.text"));
+    licenses.put(getText("eml.intellectualRights.license.odbl"), getText("eml.intellectualRights.license.odbl.text"));
 
-        // Dataset core type list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
-        types = new LinkedHashMap<String, String>();
-        types.put("", getText("resource.coreType.selection"));
-        types.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_DATASET_TYPE, getLocaleLanguage(), false));
-        types = MapUtils.getMapWithLowercaseKeys(types);
+    // Dataset core type list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
+    types = new LinkedHashMap<String, String>();
+    types.put("", getText("resource.coreType.selection"));
+    types.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_DATASET_TYPE, getLocaleLanguage(), false));
+    // convert all keys in Map to lowercase, in order to standardize keys across different versions of the IPT, as well
+    // as to facilitate grouping of subtypes, please see groupDatasetSubtypes()
+    types = MapUtils.getMapWithLowercaseKeys(types);
 
-        // Dataset Subtypes list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
-        datasetSubtypes = new LinkedHashMap<String, String>();
-        datasetSubtypes.put("", getText("resource.subtype.selection"));
-        datasetSubtypes.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_DATASET_SUBTYPES, getLocaleLanguage(), false));
-        datasetSubtypes = MapUtils.getMapWithLowercaseKeys(datasetSubtypes);
+    // languages list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
+    languages = vocabManager.getI18nVocab(Constants.VOCAB_URI_LANGUAGE, getLocaleLanguage(), true);
 
-        // group subtypes into Checklist and Occurrence - used for getOccurrenceSubtypeKeys() and getChecklistSubtypeKeys()
-        groupDatasetSubtypes();
+    // countries list, derived from XML vocabulary, and displayed in drop-down where new contacts are created
+    countries = new LinkedHashMap<String, String>();
+    countries.put("", getText("eml.country.selection"));
+    countries.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_COUNTRY, getLocaleLanguage(), true));
 
-        // update frequencies list, derived from XML vocabulary, and displayed in drop-down on basic metadata page
-        frequencies = new LinkedHashMap<String, String>();
-        frequencies.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_UPDATE_FREQUENCIES, getLocaleLanguage(), false));
+    // ranks list, derived from XML vocabulary, and displayed on Taxonomic Coverage Page
+    ranks = new LinkedHashMap<String, String>();
+    ranks.put("", getText("eml.rank.selection"));
+    ranks.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_RANKS, getLocaleLanguage(), false));
 
+    // roles list, derived from XML vocabulary, and displayed in drop-down where new contacts are created
+    roles = new LinkedHashMap<String, String>();
+    roles.put("", getText("eml.agent.role.selection"));
+    roles.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_ROLES, getLocaleLanguage(), false));
 
-        // sanitize intellectualRights - pre-v2.2 text was manually entered and may have characters that break js
-        if (getEml().getIntellectualRights() != null) {
-          getEml().setIntellectualRights(removeNewlineCharacters(getEml().getIntellectualRights()));
+    // Dataset Subtypes list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
+    datasetSubtypes = new LinkedHashMap<String, String>();
+    datasetSubtypes.put("", getText("resource.subtype.selection"));
+    datasetSubtypes.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_DATASET_SUBTYPES, getLocaleLanguage(), false));
+    // convert all keys in Map to lowercase, in order to standardize keys across different versions of the IPT, as well
+    // as to facilitate grouping of subtypes, please see groupDatasetSubtypes()
+    datasetSubtypes = MapUtils.getMapWithLowercaseKeys(datasetSubtypes);
+    // group subtypes into Checklist and Occurrence - used for getOccurrenceSubtypeKeys() and getChecklistSubtypeKeys()
+    groupDatasetSubtypes();
+
+    // preservation methods list, derived from XML vocabulary, and displayed in drop-down on Collections Data Page.
+    preservationMethods = new LinkedHashMap<String, String>();
+    preservationMethods.put("", getText("eml.preservation.methods.selection"));
+    preservationMethods
+      .putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_PRESERVATION_METHOD, getLocaleLanguage(), false));
+
+    // update frequencies list, derived from XML vocabulary, and displayed in drop-down on basic metadata page
+    frequencies = new LinkedHashMap<String, String>();
+    frequencies.put("", getText("resource.updateFrequency.selection"));
+    frequencies.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_UPDATE_FREQUENCIES, getLocaleLanguage(), false));
+    
+    //Athorities to show (CR-SiB)
+    authorities = new LinkedHashMap<String, String>();
+    authorities.put("", "Autoridades");
+    authorities.putAll(cfg.loadAuthorities());
+
+    if (resource != null && resource.getEml() != null) {
+      // contact
+      Agent contact = resource.getEml().getContact();
+      if (contact != null) {
+        String countryValue = contact.getAddress().getCountry();
+        if (countryValue != null) {
+          ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
+          if (result.isSuccessful()) {
+            contact.getAddress().setCountry(result.getPayload().getIso2LetterCode());
+          }
         }
-
-        // populate agent vocabularies
-        loadAgentVocabularies();
-
-        // load license maps
-        try {
-          loadLicenseMaps(getText("eml.intellectualRights.nolicenses"));
-        } catch (InvalidConfigException e) {
-          warnings.addStartupError(e.getMessage(), e);
+      }
+      // creator
+      Agent creator = resource.getEml().resourceCreator();
+      if (creator != null) {
+        String countryValue = creator.getAddress().getCountry();
+        if (countryValue != null) {
+          ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
+          creator.getAddress().setCountry(result.getPayload().getIso2LetterCode());
         }
+      }
 
-        // load directories map
-        try {
-          loadDirectories(getText("eml.contact.noDirectory"));
-        } catch (InvalidConfigException e) {
-          warnings.addStartupError(e.getMessage(), e);
+      // metadata provider
+      Agent metadataProvider = resource.getEml().getMetadataProvider();
+
+      // create Agent equal to current user
+      Agent current = new Agent();
+      current.setFirstName(getCurrentUser().getFirstname());
+      current.setLastName(getCurrentUser().getLastname());
+      current.setEmail(getCurrentUser().getEmail());
+
+      if (!isAgentWithoutRoleEmpty(metadataProvider)) {
+        String countryValue = metadataProvider.getAddress().getCountry();
+        if (countryValue != null) {
+          ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
+          metadataProvider.getAddress().setCountry(result.getPayload().getIso2LetterCode());
         }
+      } else {
+        // auto populate with current user
+        resource.getEml().setMetadataProvider(current);
+      }
 
-        // load organisations map
-        loadOrganisations();
-
-        // if IPT isn't registered there are no publishing organisations to choose from, so set to "No organisation"
-        if (getRegisteredIpt() == null && getDefaultOrganisation() != null) {
-          resource.setOrganisation(getDefaultOrganisation());
-          addActionWarning(getText("manage.overview.visibility.missing.organisation"));
-        }
-
-        if (isHttpPost()) {
-          resource.getEml().getDescription().clear();
-          resource.getEml().getContacts().clear();
-          resource.getEml().getCreators().clear();
-          resource.getEml().getMetadataProviders().clear();
-          resource.getEml().setIntellectualRights(null);
-
-          // publishing organisation, if provided must match organisation
-          String id = getId();
-          Organisation organisation = (id == null) ? null : registrationManager.get(id);
-          if (organisation != null) {
-            // set organisation: note organisation is locked after 1) DOI assigned, or 2) after registration with GBIF
-            if (!resource.isAlreadyAssignedDoi() && !resource.isRegistered()) {
-              resource.setOrganisation(organisation);
+      // auto populate user with current user if associated parties list is empty, and eml.xml hasn't been written yet
+      if (!resourceManager.isEmlExisting(resource.getShortname()) && resource.getEml().getAssociatedParties().isEmpty()) {
+        current.setRole("user");
+        resource.getEml().getAssociatedParties().add(current);
+      }
+      // otherwise, ensure associated parties' country value get converted into 2 letter iso code for proper display
+      else if (!resource.getEml().getAssociatedParties().isEmpty()) {
+        for (Agent party : resource.getEml().getAssociatedParties()) {
+          String countryValue = party.getAddress().getCountry();
+          if (countryValue != null) {
+            ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
+            if (result.isSuccessful()) {
+              party.getAddress().setCountry(result.getPayload().getIso2LetterCode());
             }
           }
         }
-        break;
+      }
 
-      case GEOGRAPHIC_COVERAGE_SECTION:
-        if (isHttpPost()) {
-          resource.getEml().getGeospatialCoverages().clear();
-        }
-        break;
-
-      case TAXANOMIC_COVERAGE_SECTION:
-        // ranks list, derived from XML vocabulary, and displayed on Taxonomic Coverage Page
-        ranks = new LinkedHashMap<String, String>();
-        ranks.put("", getText("eml.rank.selection"));
-        ranks.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_RANKS, getLocaleLanguage(), false));
-        if (isHttpPost()) {
-          resource.getEml().getTaxonomicCoverages().clear();
-        }
-        break;
-
-      case TEMPORAL_COVERAGE_SECTION:
-        if (isHttpPost()) {
-          resource.getEml().getTemporalCoverages().clear();
-        }
-        break;
-
-      case KEYWORDS_SECTION:
-        if (isHttpPost()) {
-          resource.getEml().getKeywords().clear();
-        }
-        break;
-
-      case PARTIES_SECTION:
-        // populate agent vocabularies
-        loadAgentVocabularies();
-        if (isHttpPost()) {
+      // if it is a submission of the taxonomic coverage, clear the session list
+      if (isHttpPost()) {
+        if ("parties".equals(section)) {
           resource.getEml().getAssociatedParties().clear();
         }
-        break;
-
-      case PROJECT_SECTION:
-        // populate agent vocabularies
-        loadAgentVocabularies();
-        if (isHttpPost()) {
-          resource.getEml().getProject().getPersonnel().clear();
+        if ("geocoverage".equals(section)) {
+          resource.getEml().getGeospatialCoverages().clear();
         }
-        break;
-
-      case METHODS_SECTION:
-        if (isHttpPost()) {
+        if ("taxcoverage".equals(section)) {
+          resource.getEml().getTaxonomicCoverages().clear();
+        }
+        if ("tempcoverage".equals(section)) {
+          resource.getEml().getTemporalCoverages().clear();
+        }
+        if ("methods".equals(section)) {
           resource.getEml().getMethodSteps().clear();
         }
-        break;
-      case CITATIONS_SECTION:
-        if (isHttpPost()) {
+        if ("citations".equals(section)) {
           resource.getEml().getBibliographicCitationSet().getBibliographicCitations().clear();
         }
-        doiReservedOrAssigned = hasDoiReservedOrAssigned(resource);
-        if (doiReservedOrAssigned && !isHttpPost()) {
-            addActionMessage(
-              "The DOI reserved or registered for this resource is being used as the citation identifier");
-        }
-        break;
-
-      case COLLECTIONS_SECTION:
-        // preservation methods list, derived from XML vocabulary, and displayed in drop-down on Collections Data Page.
-        preservationMethods = new LinkedHashMap<String, String>();
-        preservationMethods.put("", getText("eml.preservation.methods.selection"));
-        preservationMethods.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_PRESERVATION_METHOD, getLocaleLanguage(), false));
-
-        if (isHttpPost()) {
-          resource.getEml().getCollections().clear();
-          resource.getEml().getSpecimenPreservationMethods().clear();
-          resource.getEml().getJgtiCuratorialUnits().clear();
-        }
-        break;
-
-      case PHYSICAL_SECTION:
-        if (isHttpPost()) {
+        if ("physical".equals(section)) {
           resource.getEml().getPhysicalData().clear();
         }
-        break;
-
-      case ADDITIONAL_SECTION:
-        if (isHttpPost()) {
+        if ("keywords".equals(section)) {
+          resource.getEml().getKeywords().clear();
+        }
+        if ("collections".equals(section)) {
+          resource.getEml().getJgtiCuratorialUnits().clear();
+        }
+        if ("additional".equals(section)) {
           resource.getEml().getAlternateIdentifiers().clear();
         }
-        break;
-
-      default: break;
+      }
     }
+  }
+
+  /**
+   * Determine if all fields for an agent of type agentType (not agentWithRoleType) are empty.
+   * 
+   * @param agent Agent
+   * @return if agent is empty or not
+   */
+  private boolean isAgentWithoutRoleEmpty(Agent agent) {
+    if (agent != null) {
+      return Strings.nullToEmpty(agent.getFirstName()).trim().isEmpty() && Strings.nullToEmpty(agent.getLastName())
+        .trim().isEmpty() && Strings.nullToEmpty(agent.getOrganisation()).trim().isEmpty() && Strings
+        .nullToEmpty(agent.getPosition()).trim().isEmpty() && agent.getAddress().isEmpty() && Strings
+        .nullToEmpty(agent.getPhone()).trim().isEmpty() && Strings.nullToEmpty(agent.getEmail()).trim().isEmpty()
+        && Strings.nullToEmpty(agent.getHomepage()).trim().isEmpty();
+    }
+    return true;
   }
 
   @Override
   public String save() throws Exception {
-    // before saving, the minimum amount of mandatory metadata must have been provided, and ALL metadata sections must
-    // be valid, otherwise an error is displayed
-    if (emlValidator.areAllSectionsValid(this, resource)) {
+    // before saving, ALL metadata sections must be valid, otherwise an error is displayed
+    if (emlValidator.areAllSectionsValid(this, resource.getEml())) {
       // Save metadata information (eml.xml)
       resourceManager.saveEml(resource);
-      // save date metadata was last modified
-      resource.setMetadataModified(new Date());
-      // Alert user of successful save
-      addActionMessage(getText("manage.success", new String[] {getText("submenu." + section.getName())}));
       // Save resource information (resource.xml)
       resourceManager.save(resource);
-      // progress to next section, since save succeeded
-      switch (section) {
-        case BASIC_SECTION:
-          next = MetadataSection.GEOGRAPHIC_COVERAGE_SECTION;
-          break;
-        case GEOGRAPHIC_COVERAGE_SECTION:
-          next = MetadataSection.TAXANOMIC_COVERAGE_SECTION;
-          break;
-        case TAXANOMIC_COVERAGE_SECTION:
-          next = MetadataSection.TEMPORAL_COVERAGE_SECTION;
-          break;
-        case TEMPORAL_COVERAGE_SECTION:
-          next = MetadataSection.KEYWORDS_SECTION;
-          break;
-        case KEYWORDS_SECTION:
-          next = MetadataSection.PARTIES_SECTION;
-          break;
-        case PARTIES_SECTION:
-          next = MetadataSection.PROJECT_SECTION;
-          break;
-        case PROJECT_SECTION:
-          next = MetadataSection.METHODS_SECTION;
-          break;
-        case METHODS_SECTION:
-          next = MetadataSection.CITATIONS_SECTION;
-          break;
-        case CITATIONS_SECTION:
-          next = MetadataSection.COLLECTIONS_SECTION;
-          break;
-        case COLLECTIONS_SECTION:
-          next = MetadataSection.PHYSICAL_SECTION;
-          break;
-        case PHYSICAL_SECTION:
-          next = MetadataSection.ADDITIONAL_SECTION;
-          break;
-        case ADDITIONAL_SECTION:
-          next = MetadataSection.BASIC_SECTION;
-          break;
-        default: break;
-      }
-    } else {
-      // stay on the same section, since save failed
-      next = section;
+      // Alert user of successful save
+      addActionMessage(getText("manage.success", new String[] {getText("submenu." + section)}));
     }
-
     return SUCCESS;
+  }
+
+  public void setLicenses(Map<String, String> licenses) {
+    this.licenses = licenses;
   }
 
   @Override
   public void validateHttpPostOnly() {
     validatorRes.validate(this, resource);
-    emlValidator.validate(this, resource, section);
+    emlValidator.validate(this, resource.getEml(), section);
   }
 
   /**
    * A list of dataset subtypes used to populate the dataset subtype dropdown on the Basic Metadata page.
-   *
+   * 
    * @return list of dataset subtypes
    */
   public Map<String, String> getDatasetSubtypes() {
@@ -494,7 +449,7 @@ public class MetadataAction extends ManagerBaseAction {
   /**
    * Exclude all known Checklist subtypes from the complete Map of Occurrence dataset subtypes, and return it. To
    * exclude a newly added Checklist subtype, just extend the static list above. Called from Struts, so must be public.
-   *
+   * 
    * @return Occurrence subtypes Map
    */
   public Map<String, String> getOccurrenceSubtypesMap() {
@@ -512,7 +467,7 @@ public class MetadataAction extends ManagerBaseAction {
    * Exclude all known Occurrence subtypes from the complete Map of Checklist dataset subtypes, and return it. To
    * exclude a newly added Occurrence subtype, just extend the static list above. Called from Struts, so must be
    * public.
-   *
+   * 
    * @return Checklist subtypes Map
    */
   public Map<String, String> getChecklistSubtypesMap() {
@@ -529,7 +484,7 @@ public class MetadataAction extends ManagerBaseAction {
   /**
    * Returns a Map representing with only a single entry indicating that there is no subtype to choose from. Called
    * from Struts, so must be public.
-   *
+   * 
    * @return a Map representing an empty set of dataset subtypes.
    */
   public Map<String, String> getEmptySubtypeMap() {
@@ -576,7 +531,7 @@ public class MetadataAction extends ManagerBaseAction {
   /**
    * On the basic metadata page, this variable determines whether the core type dropdown is
    * disabled or not.
-   *
+   * 
    * @return "true" or "false" - does the resource have a core mapping yet?
    */
   public String getResourceHasCore() {
@@ -586,310 +541,10 @@ public class MetadataAction extends ManagerBaseAction {
   /**
    * On the basic metadata page, this map populates the update frequencies dropdown. The map is derived from the
    * vocabulary {@link -linkoffline http://rs.gbif.org/vocabulary/eml/update_frequency.xml}.
-   *
+   * 
    * @return update frequencies map
    */
   public Map<String, String> getFrequencies() {
     return frequencies;
-  }
-
-  /**
-   * @return the very first contact entered, or a new instance of Agent if no contacts exist yet. The first contact
-   * entered is considered the primary contact. Other contact forms can be entered by copying from the primary contact.
-   */
-  public Agent getPrimaryContact() {
-    return primaryContact;
-  }
-
-  public void setPrimaryContact(Agent primaryContact) {
-    this.primaryContact = primaryContact;
-  }
-
-  public Map<String, String> getUserIdDirectories() {
-    return userIdDirectories;
-  }
-
-  /**
-   * @return Properties from licenses properties file
-   *
-   * @throws InvalidConfigException if licenses properties file could not be loaded
-   */
-  @Singleton
-  public static synchronized Properties licenseProperties() throws InvalidConfigException {
-    if (licenseProperties == null) {
-      Properties p = new Properties();
-      try {
-        p.load(MetadataAction.class.getResourceAsStream(LICENSES_PROPFILE_PATH));
-        LOG.debug("Loaded licenses from " + LICENSES_PROPFILE_PATH);
-      } catch (IOException e) {
-        throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE,
-          "Failed to load licenses from " + LICENSES_PROPFILE_PATH);
-      } finally {
-        licenseProperties = p;
-      }
-    }
-    return licenseProperties;
-  }
-
-  /**
-   * @return Properties from directories properties file
-   *
-   * @throws InvalidConfigException if directories properties file could not be loaded
-   */
-  @Singleton
-  public static synchronized Properties directoriesProperties() throws InvalidConfigException {
-    if (directoriesProperties == null) {
-      Properties p = new Properties();
-      try {
-        p.load(MetadataAction.class.getResourceAsStream(DIRECTORIES_PROPFILE_PATH));
-        LOG.debug("Loaded directories from " + DIRECTORIES_PROPFILE_PATH);
-      } catch (IOException e) {
-        throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE,
-          "Failed to load directories from " + DIRECTORIES_PROPFILE_PATH);
-      } finally {
-        directoriesProperties = p;
-      }
-    }
-    return directoriesProperties;
-  }
-
-  /**
-   * Load license maps: #1) license names - used to populate select on Basic Metadata Page
-   *                    #2) license texts - used to populate text area on Basic Metadata Page
-   *
-   * @param firstOption the default select option for the license names (e.g. no license selected)
-   *
-   * @throws InvalidConfigException if the licenses properties file was badly configured
-   */
-  @Singleton
-  public static synchronized void loadLicenseMaps(String firstOption) throws InvalidConfigException {
-    if (licenses == null || licenseTexts == null) {
-      licenses = new TreeMap<String, String>();
-      licenses.put("", (firstOption == null) ? "-" : firstOption);
-      licenseTexts = new TreeMap<String, String>();
-
-      Properties properties = licenseProperties();
-      for (Map.Entry<Object, Object> entry : properties.entrySet()) {
-        String key = StringUtils.trim((String) entry.getKey());
-        String value = StringUtils.trim((String) entry.getValue());
-        if (key != null && key.startsWith(LICENSE_NAME_PROPERTY_PREFIX) && value != null) {
-          String keyMinusPrefix = StringUtils.trimToNull(key.replace(LICENSE_NAME_PROPERTY_PREFIX, ""));
-          if (keyMinusPrefix != null) {
-            String licenseText =
-              StringUtils.trimToNull((properties.getProperty(LICENSE_TEXT_PROPERTY_PREFIX + keyMinusPrefix)));
-            if (licenseText != null) {
-              licenses.put(keyMinusPrefix, value);
-              licenseTexts.put(keyMinusPrefix, licenseText);
-            }
-          } else {
-            String error = LICENSES_PROPFILE_PATH + " has been been configured wrong.";
-            LOG.error(error);
-            throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE, error);
-          }
-        }
-      }
-      if ((licenses.size() - 1) == 0) {
-        String error = "No licenses could be loaded from " + LICENSES_PROPFILE_PATH + ". Please check configuration.";
-        LOG.error(error);
-        throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE, error);
-      }
-    }
-  }
-
-  /**
-   * Load directories map used to populate select on Basic Metadata Page
-   *
-   * @param firstOption the default select option for the directory names (e.g. no directory selected)
-   *
-   * @throws InvalidConfigException if the directories properties file was badly configured
-   */
-  @Singleton
-  public static synchronized void loadDirectories(String firstOption) throws InvalidConfigException {
-    if (userIdDirectories == null) {
-      userIdDirectories = new TreeMap<String, String>();
-      userIdDirectories.put("", (firstOption == null) ? "-" : firstOption);
-
-      Properties properties = directoriesProperties();
-      for (Map.Entry<Object, Object> entry : properties.entrySet()) {
-        String key = StringUtils.trim((String) entry.getKey());
-        String value = StringUtils.trim((String) entry.getValue());
-        if (key != null && value != null) {
-          userIdDirectories.put(key, value);
-        } else {
-          String error = DIRECTORIES_PROPFILE_PATH + " has been been configured wrong.";
-          LOG.error(error);
-          throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE, error);
-        }
-      }
-      if ((userIdDirectories.size() - 1) == 0) {
-        String error = "No licenses could be loaded from " + DIRECTORIES_PROPFILE_PATH + ". Please check configuration.";
-        LOG.error(error);
-        throw new InvalidConfigException(InvalidConfigException.TYPE.INVALID_PROPERTIES_FILE, error);
-      }
-    }
-  }
-
-  /**
-   * Method that loads all vocabularies, and primary contact needed for the agent form.
-   */
-  private void loadAgentVocabularies() {
-    // languages list, derived from XML vocabulary, and displayed in drop-down on Basic Metadata page
-    languages = vocabManager.getI18nVocab(Constants.VOCAB_URI_LANGUAGE, getLocaleLanguage(), true);
-
-    // countries list, derived from XML vocabulary, and displayed in drop-down where new contacts are created
-    countries = new LinkedHashMap<String, String>();
-    countries.put("", getText("eml.country.selection"));
-    countries.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_COUNTRY, getLocaleLanguage(), true));
-
-    // roles list, derived from XML vocabulary, and displayed in drop-down where new contacts are created
-    roles = new LinkedHashMap<String, String>();
-    roles.put("", getText("eml.agent.role.selection"));
-    roles.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_ROLES, getLocaleLanguage(), false));
-
-    if (resource != null && resource.getEml() != null) {
-
-      // create Agent equal to current user
-      Agent current = new Agent();
-      current.setFirstName(getCurrentUser().getFirstname());
-      current.setLastName(getCurrentUser().getLastname());
-      current.setEmail(getCurrentUser().getEmail());
-
-      // contacts list
-      Agent firstContact = null;
-      if (!resource.getEml().getContacts().isEmpty()) {
-        for (Agent contact: resource.getEml().getContacts()) {
-          // capture first contact, used as primary contact to copy in contact form details
-          if (firstContact == null) {
-            firstContact = contact;
-          }
-          String countryValue = contact.getAddress().getCountry();
-          if (countryValue != null) {
-            ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
-            if (result.isSuccessful()) {
-              contact.getAddress().setCountry(result.getPayload().getIso2LetterCode());
-            }
-          }
-        }
-      }
-
-      // always populate the primary contact, used to auto-fill parties and project personnel
-      if (firstContact == null) {
-        firstContact = new Agent();
-      }
-      if (firstContact.getUserIds().isEmpty()) {
-        firstContact.setUserIds(Lists.newArrayList(new UserId()));
-      }
-      setPrimaryContact(firstContact);
-
-      // creator list
-      if (!resource.getEml().getCreators().isEmpty()) {
-        for (Agent creator: resource.getEml().getCreators()) {
-          String countryValue = creator.getAddress().getCountry();
-          if (countryValue != null) {
-            ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
-            creator.getAddress().setCountry(result.getPayload().getIso2LetterCode());
-          }
-        }
-      }
-      // metadata provider list
-      if (!resource.getEml().getMetadataProviders().isEmpty()) {
-        for (Agent metadataProvider: resource.getEml().getMetadataProviders()) {
-          String countryValue = metadataProvider.getAddress().getCountry();
-          if (countryValue != null) {
-            ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
-            metadataProvider.getAddress().setCountry(result.getPayload().getIso2LetterCode());
-          }
-        }
-      } else {
-        // add current user to metadataProviders list
-        resource.getEml().addMetadataProvider(current);
-      }
-
-      // auto populate user with current user if associated parties list is empty, and eml.xml hasn't been written yet
-      if (!resourceManager.isEmlExisting(resource.getShortname()) && resource.getEml().getAssociatedParties().isEmpty()) {
-        current.setRole("user");
-        resource.getEml().getAssociatedParties().add(current);
-      }
-      // otherwise, ensure associated parties' country value get converted into 2 letter iso code for proper display
-      else if (!resource.getEml().getAssociatedParties().isEmpty()) {
-        for (Agent party : resource.getEml().getAssociatedParties()) {
-          String countryValue = party.getAddress().getCountry();
-          if (countryValue != null) {
-            ParseResult<Country> result = COUNTRY_PARSER.parse(countryValue);
-            if (result.isSuccessful()) {
-              party.getAddress().setCountry(result.getPayload().getIso2LetterCode());
-            }
-          }
-        }
-      }
-    }
-  }
-
-  /**
-   * @return list of organisations associated to IPT that can publish resources
-   */
-  public Map<String, String> getOrganisations() {
-    return organisations;
-  }
-
-  /**
-   * Determine whether a DOI has been reserved or registered for the resource.
-   *
-   * @return true if a DOI has been reserved or registered for the resource, or false otherwise
-   */
-  @VisibleForTesting
-  public boolean hasDoiReservedOrAssigned(Resource resource) {
-    return (resource.getDoi() != null && resource.getIdentifierStatus() != IdentifierStatus.UNRESERVED);
-  }
-
-  /**
-   * Used to activate, deactivate the citation identifier field on the citation metadata page.
-   *
-   * @return true if a DOI has been reserved or registered for the resource, or false otherwise
-   */
-  public boolean isDoiReservedOrAssigned() {
-    return doiReservedOrAssigned;
-  }
-
-  /**
-   * Populate organisations dropdown options/list, with placeholder option, followed by list of organisations able to
-   * host resources. There must be more than the default organisation "No organisation" in order to include the
-   * placeholder option.
-   */
-  private void loadOrganisations() {
-    List<Organisation> associatedOrganisations = registrationManager.list();
-    organisations = Maps.newLinkedHashMap();
-    if (!associatedOrganisations.isEmpty()) {
-
-      // add placeholder if there is more than the default organisation "No organisation"
-      if (associatedOrganisations.size() > 1) {
-        organisations.put("", getText("admin.organisation.name.select"));
-      }
-
-      // add default organisation "No organisation" as first option
-      Organisation noOrganisation = getDefaultOrganisation();
-      if (noOrganisation != null) {
-        organisations.put(noOrganisation.getKey().toString(), getText("eml.publishingOrganisation.none"));
-      }
-
-      // then add remaining organisations in the order they have been sorted, excluding the default organisation
-      for (Organisation o : associatedOrganisations) {
-        if (!o.getKey().equals(noOrganisation.getKey())) {
-          organisations.put(o.getKey().toString(), o.getName());
-        }
-      }
-    }
-  }
-
-  /**
-   * Remove all newline characters from string. Used to sanitize string for javascript, otherwise an
-   * "Unexpected Token ILLEGAL" error may occur.
-   */
-  @VisibleForTesting
-  protected String removeNewlineCharacters(String s) {
-    if (s != null) {
-      s = s.replaceAll("\\r\\n|\\r|\\n", " ");
-    }
-    return s;
   }
 }

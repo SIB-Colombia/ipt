@@ -1,5 +1,8 @@
 package org.gbif.ipt.action.portal;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+
 import org.gbif.ipt.action.BaseAction;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.Constants;
@@ -8,10 +11,8 @@ import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.manage.ResourceManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
 
-import java.math.BigDecimal;
 import javax.annotation.Nullable;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
 import com.google.inject.Inject;
 import org.apache.commons.lang3.StringUtils;
@@ -24,7 +25,9 @@ public class PortalBaseAction extends BaseAction {
 
   protected ResourceManager resourceManager;
   protected Resource resource;
-  protected BigDecimal version;
+  protected Integer version;
+  protected String numberCert;
+  protected String dateCert;
   public static final String UNSPECIFIED_VERSION = "unspecified";
   private static final Logger LOG = Logger.getLogger(PortalBaseAction.class);
 
@@ -64,9 +67,24 @@ public class PortalBaseAction extends BaseAction {
     String v = StringUtils.trimToNull(req.getParameter(Constants.REQ_PARAM_VERSION));
     if (!Strings.isNullOrEmpty(v)) {
       try {
-        setVersion(new BigDecimal(v));
+        setVersion(Integer.valueOf(v));
       } catch (NumberFormatException e) {
         LOG.error("Parameter version (v) was not a valid number: " + String.valueOf(v));
+      }
+    }
+    
+    // look for dateS parameter CR-SiB
+    String n = StringUtils.trimToNull(req.getParameter(Constants.REQ_PARAM_NUMBER));
+    if (!Strings.isNullOrEmpty(n)) {
+      try {
+    	long timeLong=Long.parseLong(n, 16); 
+    	Date dateN = new Date();
+    	dateN.setTime(timeLong);
+    	SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
+    	setDateCert(dateFormat.format(dateN));
+        setNumberCert(n);
+      } catch (Exception e) {
+        LOG.error("Parameter version (n) was not a valid : " + n);
       }
     }
   }
@@ -77,7 +95,7 @@ public class PortalBaseAction extends BaseAction {
    * @return the version number requested
    */
   @Nullable
-  public BigDecimal getVersion() {
+  public Integer getVersion() {
     return version;
   }
 
@@ -86,8 +104,24 @@ public class PortalBaseAction extends BaseAction {
    * 
    * @param version version number requested
    */
-  public void setVersion(BigDecimal version) {
+  public void setVersion(Integer version) {
     this.version = version;
+  }
+  
+  public String getNumberCert() {
+		return numberCert;
+  }
+
+  public void setNumberCert(String numberCert) {
+		this.numberCert = numberCert;
+  }
+
+  public String getDateCert() {
+		return dateCert;
+  }
+
+  public void setDateCert(String dateCert) {
+		this.dateCert = dateCert;
   }
 
   /**
@@ -97,15 +131,5 @@ public class PortalBaseAction extends BaseAction {
    */
   protected String getStringVersion() {
     return (version == null) ? UNSPECIFIED_VERSION : String.valueOf(version);
-  }
-
-  /**
-   * Resource requested.
-   *
-   * @param resource resource
-   */
-  @VisibleForTesting
-  public void setResource(Resource resource) {
-    this.resource = resource;
   }
 }

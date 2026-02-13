@@ -1,166 +1,142 @@
+
 <!-- Represents source data and mapping data sections on resource overview page -->
+<#if currentUser.getRole()=="Admin" >
 <div class="resourceOverview" id="sources">
-  <div class="titleOverview">
-    <div class="head">
-      <img class="infoImg" src="${baseURL}/images/info.gif" />
-      <div class="info autop">
-      <@s.text name='manage.overview.source.description1'/>&nbsp;<@s.text name='manage.overview.source.description2'/>&nbsp;<@s.text name='manage.overview.source.description3'><@s.param><@s.text name="button.add"/></@s.param></@s.text></br></br><@s.text name='manage.overview.source.description4'><@s.param><@s.text name="button.connectDB"/></@s.param></@s.text></br></br><@s.text name='manage.overview.source.description5'/>
-      </div>
-      <@s.text name='manage.overview.source.data'/>
-    </div>
-    <div class="actions">
-      <form action='addsource.do' method='post' enctype="multipart/form-data">
-        <input name="r" type="hidden" value="${resource.shortname}"/>
-        <input name="validate" type="hidden" value="false"/>
-        <@s.file name="file" key="manage.resource.create.file"/>
-        <@s.submit name="add" key="button.connectDB"/>
-        <@s.submit name="clear" key="button.clear"/>
-        <div style="display: none;">
-          <@s.submit name="cancel" key="button.cancel" method="cancelOverwrite"/>
+    <div class="titleOverview">
+        <div class="head">
+        <@s.text name='manage.overview.source.data'/>
         </div>
-      </form>
+        <div class="actions">
+            <form action='addsource.do' method='post' enctype="multipart/form-data">
+                <input name="r" type="hidden" value="${resource.shortname}"/>
+                <input name="validate" type="hidden" value="false"/>
+            <@s.file name="file" key="manage.resource.create.file"/>
+            <@s.submit name="add" key="button.connectDB"/>
+            <@s.submit name="clear" key="button.clear"/>
+                <div style="display: none;">
+                <@s.submit name="cancel" key="button.cancel" method="cancelOverwrite"/>
+                </div>
+            </form>
+        </div>
     </div>
-  </div>
-  <div class="bodyOverview">
-    <p>
-      <@s.text name='manage.overview.source.intro'/>
-    </p>
-      <div class="details twenty_bottom">
-        <#if sourcesModifiedSinceLastPublication>
-          <@s.text name='manage.home.last.modified'/> ${resource.getSourcesModified()?date?string.medium!}
-        <#elseif resource.lastPublished??>
-          <@s.text name="manage.overview.notModified"/>
-        </#if>
-      </div>
+    <div class="bodyOverview">
+      <p>
+        <@s.text name='manage.overview.source.description1'/>&nbsp;<@s.text name='manage.overview.source.description2'/>&nbsp;<@s.text name='manage.overview.source.description3'><@s.param><@s.text name="button.add"/></@s.param></@s.text>
+      </p>
+      <p>
+        <@s.text name='manage.overview.source.description4'><@s.param><@s.text name="button.connectDB"/></@s.param></@s.text>
+      </p>
+      <!-- Warn users they can't update a resource by uploading a DwC-A until they have uploaded their first source file -->
+      <#if (resource.sources?size == 0) >
+        <p>
+          <div>
+            <img class="info" src="${baseURL}/images/info.gif"/>
+            <em><@s.text name='manage.overview.source.description5'/></em>
+          </div>
+        </p>
+      </#if>
 
-    <#if (resource.sources?size>0)>
-      <div class="details">
-        <table>
-          <#list resource.sources as src>
-            <tr>
-              <#if src.isFileSource()>
-                <th>${src.name} <@s.text name='manage.overview.source.file'/></th>
-                <td>${src.fileSizeFormatted},&nbsp;${src.rows}&nbsp;<@s.text name='manage.overview.source.rows'/>,&nbsp;${src.getColumns()}&nbsp;<@s.text name='manage.overview.source.columns'/>.&nbsp;${(src.lastModified?date?string.medium)!}<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
-              <#elseif src.isExcelSource()>
-                <th>${src.name} <@s.text name='manage.overview.source.excel'/></th>
-                <td>${src.fileSizeFormatted},&nbsp;${src.rows}&nbsp;<@s.text name='manage.overview.source.rows'/>,&nbsp;${src.getColumns()}&nbsp;<@s.text name='manage.overview.source.columns'/>.&nbsp;${(src.lastModified?date?string.medium)!}<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
-              <#else>
-                <th>${src.name} <@s.text name='manage.overview.source.sql'/></th>
-                <td>db=${src.database!"..."},&nbsp;${src.columns}&nbsp;<@s.text name='manage.overview.source.columns'/>.<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
-              </#if>
-              <td>
-                <a class="button" href="source.do?r=${resource.shortname}&id=${src.name}">
-                  <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
-                </a>
-              </td>
-            </tr>
-          </#list>
-        </table>
-      </div>
-    </#if>
-  </div>
+
+        <div class="details">
+            <table>
+            <#list resource.sources as src>
+                <tr>
+                  <#if src.isFileSource()>
+                      <th>${src.name} <@s.text name='manage.overview.source.file'/></th>
+                      <td>${src.fileSizeFormatted},&nbsp;${src.rows}&nbsp;<@s.text name='manage.overview.source.rows'/>,&nbsp;${src.getColumns()}&nbsp;<@s.text name='manage.overview.source.columns'/>.&nbsp;${(src.lastModified?datetime?string)!}<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
+                  <#elseif src.isExcelSource()>
+                      <th>${src.name} <@s.text name='manage.overview.source.excel'/></th>
+                      <td>${src.fileSizeFormatted},&nbsp;${src.rows}&nbsp;<@s.text name='manage.overview.source.rows'/>,&nbsp;${src.getColumns()}&nbsp;<@s.text name='manage.overview.source.columns'/>.&nbsp;${(src.lastModified?datetime?string)!}<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
+                  <#else>
+                      <th>${src.name} <@s.text name='manage.overview.source.sql'/></th>
+                      <td>db=${src.database!"..."},&nbsp;${src.columns}&nbsp;<@s.text name='manage.overview.source.columns'/>.<#if !src.readable>&nbsp;<img src="${baseURL}/images/warning.gif"/></#if></td>
+                  </#if>
+                    <td>
+                        <a class="button" href="source.do?r=${resource.shortname}&id=${src.name}">
+                            <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
+                        </a>
+                    </td>
+                </tr>
+            </#list>
+            </table>
+        </div>
+    </div>
 </div>
+</#if>
 
+<#if currentUser.getRole()=="Admin" >
 <div class="resourceOverview" id="mappings">
-  <div class="titleOverview">
-    <div class="head">
-        <img class="infoImg" src="${baseURL}/images/info.gif" />
-        <div class="info autop">
-        <@s.text name='manage.overview.DwC.Mappings.coretype.description1'/></br></br><@s.text name='manage.overview.DwC.Mappings.coretype.description2'/></br></br><@s.text name='manage.overview.DwC.Mappings.coretype.description3'/></br></br><@s.text name='manage.overview.DwC.Mappings.coretype.description4'/>
+    <div class="titleOverview">
+        <div class="head">
+        <@s.text name='manage.overview.DwC.Mappings'/>
         </div>
-      <@s.text name='manage.overview.DwC.Mappings'/>
-    </div> 
-    <div class="actions">
-    <#if (potentialCores?size>0)>
-        <form action='mapping.do' method='post'>
-            <input name="r" type="hidden" value="${resource.shortname}"/>
-            <select name="id" id="rowType" size="1">
-                <optgroup label="<@s.text name='manage.overview.DwC.Mappings.cores.select'/>">
-                  <#list potentialCores as c>
-                    <#if c?has_content>
-                        <option value="${c.rowType}">${c.title}</option>
+        <div class="actions">
+        <#if (potentialExtensions?size>0)>
+            <form action='mapping.do' method='post'>
+                <input name="r" type="hidden" value="${resource.shortname}"/>
+                <select name="id" id="rowType" size="1">
+                <#-- if core hasn't been selected yet add help text to help user choose core type -->
+                  <#if !resource.coreType?has_content && (potentialExtensions?size > 1) >
+                      <option><@s.text name='manage.overview.DwC.Mappings.select'/></option>
+                  </#if>
+                  <#list potentialExtensions as e>
+                    <#if e?has_content>
+                        <option value="${e.rowType}">${e.title}</option>
                     </#if>
                   </#list>
-                </optgroup>
-              <#if (potentialExtensions?size>0)>
-                  <optgroup label="<@s.text name='manage.overview.DwC.Mappings.extensions.select'/>">
-                    <#list potentialExtensions as e>
-                      <#if e?has_content>
-                          <option value="${e.rowType}">${e.title}</option>
-                      </#if>
-                    </#list>
-                  </optgroup>
-              </#if>
-            </select>
-          <@s.submit name="add" key="button.add"/>
-        </form>
-    <#else>
-        <select>
-            <option value=""></option>
-        </select>
-        <img class="infoImg" src="${baseURL}/images/warning.gif" />
-        <div class="info autop">
-          <@s.text name="manage.overview.DwC.Mappings.cantdo"/>
-        </div>
-    </#if>
-    </div>
-  </div>
-  <div class="bodyOverview">
-
-      <p>
-        <@s.text name='manage.overview.DwC.Mappings.description'/>
-      </p>
-
-      <div class="details twenty_bottom">
-        <#if mappingsModifiedSinceLastPublication>
-          <@s.text name='manage.home.last.modified'/> ${resource.getMappingsModified()?date?string.medium!}
-        <#elseif resource.lastPublished??>
-          <@s.text name="manage.overview.notModified"/>
+                </select>
+              <@s.submit name="add" key="button.add"/>
+            </form>
         </#if>
-      </div>
-
-    <#if resource.coreRowType?has_content>
-        <div class="details">
-            <div class="mapping_head"><@s.text name='manage.overview.DwC.Mappings.cores.select'/></div>
-            <table>
-              <#list resource.getMappings(resource.coreRowType) as m>
-                  <tr <#if m_index==0>class="mapping_row"</#if>>
-                      <th><#if m_index==0>${m.extension.title}</#if></th>
-                      <td>${m.fields?size} <@s.text name='manage.overview.DwC.Mappings.terms'/> ${(m.source.name)!}.&nbsp;${(m.lastModified?date?string.medium)!}</td>
-                      <td>
-                          <!-- preview icon is taken from Gentleface Toolbar Icon Set available from http://gentleface.com/free_icon_set.html licensed under CC-BY -->
-                          <a href="mappingPeek.do?r=${resource.shortname}&id=${m.extension.rowType?url}&mid=${m_index}" class="icon icon-preview peekBtn"/>
-                          <a class="button" href="mapping.do?r=${resource.shortname}&id=${m.extension.rowType?url}&mid=${m_index}">
-                              <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
-                          </a>
-
-                      </td>
-                  </tr>
-              </#list>
-            </table>
-            <#if (resource.getMappedExtensions()?size > 1)>
-              <div class="mapping_head twenty_top"><@s.text name='manage.overview.DwC.Mappings.extensions.select'/></div>
-              <table>
-                <#list resource.getMappedExtensions() as ext>
-                  <#if ext.rowType != resource.coreRowType>
-                    <#list resource.getMappings(ext.rowType) as m>
-                        <tr <#if m_index==0>class="mapping_row"</#if>>
-                            <th><#if m_index==0>${ext.title}</#if></th>
-                            <td>${m.fields?size} <@s.text name='manage.overview.DwC.Mappings.terms'/> ${(m.source.name)!}.&nbsp;${(m.lastModified?date?string.medium)!}</td>
-                            <td>
-                                <!-- preview icon is taken from Gentleface Toolbar Icon Set available from http://gentleface.com/free_icon_set.html licensed under CC-BY -->
-                                <a href="mappingPeek.do?r=${resource.shortname}&id=${ext.rowType?url}&mid=${m_index}" class="icon icon-preview peekBtn"/>
-                                <a class="button" href="mapping.do?r=${resource.shortname}&id=${ext.rowType?url}&mid=${m_index}">
-                                    <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
-                                </a>
-                            </td>
-                        </tr>
-                    </#list>
-                  </#if>
-                </#list>
-              </table>
-          </#if>
         </div>
+    </div>
+    <div class="bodyOverview">
+        <p>
+        <#if (potentialExtensions?size>0)>
+        <@s.text name='manage.overview.DwC.Mappings.description'/>
+      <#else>
+          <@s.text name='manage.overview.DwC.Mappings.cantdo'/>
+        </#if>
+        </p>
+
+    <#-- if core hasn't been selected yet add help text to help user understand how to choose core type -->
+    <#if (potentialExtensions?size>1) && !resource.coreType?has_content >
+        <p>
+            <img class="info" src="${baseURL}/images/info.gif"/>
+            <em><@s.text name='manage.overview.DwC.Mappings.coretype.description'/>
+        </p>
     </#if>
-  </div>
+
+        <div class="details">
+            <table>
+            <#list resource.coreMappings as m>
+                <tr>
+                    <th><#if m_index==0>${m.extension.title}</#if></th>
+                    <td>${m.fields?size} <@s.text name='manage.overview.DwC.Mappings.terms'/> ${(m.source.name)!}</td>
+                    <td>
+                        <a class="button" href="mapping.do?r=${resource.shortname}&id=${m.extension.rowType}&mid=${m_index}">
+                            <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
+                        </a>
+                    </td>
+                </tr>
+            </#list>
+            <#list resource.getMappedExtensions() as ext>
+              <#if !ext.isCore()>
+                <#list resource.getMappings(ext.rowType) as m>
+                    <tr>
+                        <th><#if m_index==0>${ext.title}</#if></th>
+                        <td>${m.fields?size} <@s.text name='manage.overview.DwC.Mappings.terms'/> ${(m.source.name)!}</td>
+                        <td>
+                            <a class="button" href="mapping.do?r=${resource.shortname}&id=${ext.rowType}&mid=${m_index}">
+                                <input class="button" type="button" value='<@s.text name='button.edit'/>'/>
+                            </a>
+                        </td>
+                    </tr>
+                </#list>
+              </#if>
+            </#list>
+            </table>
+        </div>
+    </div>
 </div>
+</#if>

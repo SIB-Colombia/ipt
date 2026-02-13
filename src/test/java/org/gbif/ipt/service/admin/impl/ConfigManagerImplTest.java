@@ -64,7 +64,7 @@ public class ConfigManagerImplTest {
     InputStreamUtils streamUtils = new InputStreamUtils();
     ResourceManager mockedResourceManager = MockResourceManager.buildMock();
     ExtensionManager mockedExtensionManager = mock(ExtensionManager.class);
-    VocabulariesManager mockedVocabularies = mock(VocabulariesManager.class);
+    VocabulariesManager mockedVocabularies = new MockVocabulariesManager();
     RegistrationManager mockedRegistrationManager = MockRegistrationManager.buildMock();
     UserAccountManager mockedUserManager = MockUserAccountManager.buildMock();
     ConfigWarnings warnings = new ConfigWarnings();

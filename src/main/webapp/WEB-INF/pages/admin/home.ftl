@@ -8,9 +8,9 @@
 
 <#assign currentMenu = "admin"/>
 <#include "/WEB-INF/pages/inc/menu.ftl">
-<div class="grid_18 suffix_6">
+<div class="">
 <table id="admintable">
-	<@s.form cssClass="topForm" action="publishAll.do" method="post" namespace="" includeContext="false">
+	<@s.form cssClass="topForm" action="publishAll.do" method="post">
 	<tr>
 	  <td>
 		<a href="${baseURL}/admin/config.do"><img src="${baseURL}/images/icons/settings.png" /></a>
@@ -41,15 +41,12 @@
 	</tr>
 	<tr>
 	  <td>
-		  <#if registeredIpt?has_content>
-				<a href="${baseURL}/admin/organisations.do"><img src="${baseURL}/images/icons/organisation.png" /></a>
-		  <#else>
-				<img src="${baseURL}/images/icons/organisation-grey.png" />
-		  </#if>
+		<#if isRegistered><a href="${baseURL}/admin/organisations.do"><img src="${baseURL}/images/icons/organisation.png" /></a>	
+		<#else><img src="${baseURL}/images/icons/organisation-grey.png" /></#if>
 	  </td>
 	  <td colspan="2">
 		<@s.text name="admin.home.editOrganisations"/>
-		<#if !registeredIpt?has_content><div id="un-registered"><@s.text name="admin.home.editOrganisations.disabled"/></div></#if>
+		<#if !isRegistered><div id="un-registered"><@s.text name="admin.home.editOrganisations.disabled"/></div></#if>
 	  </td>
 	</tr>
 

@@ -1,7 +1,7 @@
-[#ftl output_format="HTML"]
+[#ftl]
 [#include "/WEB-INF/pages/inc/header_setup.ftl"]
 <div class="grid_18">
-<h1 class="twenty_top">[@s.text name="admin.config.setup2.title"/]</h1>
+<h1>[@s.text name="admin.config.setup2.title"/]</h1>
 <p>[@s.text name="admin.config.setup2.welcome"/]</p>
 
 			[@s.actionmessage/]
@@ -24,6 +24,8 @@
 	[@input name="user.email" disabled=(ignoreUserValidation==1) /]
 	[@input name="user.firstname" disabled=(ignoreUserValidation==1) /]
 	[@input name="user.lastname" disabled=(ignoreUserValidation==1) /]
+	[@input name="user.institution" disabled=(ignoreUserValidation==1) /]
+	[@input name="user.identification" disabled=(ignoreUserValidation==1) /]
 	[@input name="user.password" type="password" disabled=(ignoreUserValidation==1) /]
 	[@input name="password2" i18nkey="user.password2" type="password" disabled=(ignoreUserValidation==1) /]
 
@@ -34,10 +36,7 @@
     [@s.text name="admin.config.setup2.mode.test"/]<br/>
     [@s.text name="admin.config.setup2.mode.production"/]<br/><br/>
     [@s.text name="admin.config.setup2.mode"/]
-    [@s.fielderror]
-    	[@s.param value="%{'modeSelected'}" /]
-    [/@s.fielderror]
-    [@s.radio name="modeSelected" list="modes" disabled=(cfg.devMode()) value="modeSelected" /]
+    [@s.radio name="modeSelected" list="modes" disabled=(cfg.devMode()) value="Test" /]
   </div>
 </div>
   <h2 class="subTitle">[@s.text name="admin.registration.baseURL"/]</h2>

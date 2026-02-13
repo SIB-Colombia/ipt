@@ -18,7 +18,6 @@ import org.gbif.ipt.config.Constants;
 
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,8 +37,6 @@ public class ExtensionMapping implements Serializable {
   private Integer idColumn;
   private String idSuffix;
   private RecordFilter filter;
-  private boolean doiUsedForDatasetId;
-  private Date lastModified;
 
   /**
    * @param peek Peek of File source.
@@ -122,20 +119,6 @@ public class ExtensionMapping implements Serializable {
     return pm != null && (pm.getIndex() != null || pm.getDefaultValue() != null);
   }
 
-  /**
-   * @return true if the DOI assigned to the resource should be used as the datasetId (if applicable)
-   */
-  public boolean isDoiUsedForDatasetId() {
-    return doiUsedForDatasetId;
-  }
-
-  /**
-   * @return date extension mapping was last modified
-   */
-  public Date getLastModified() {
-    return lastModified;
-  }
-
   public void setExtension(Extension extension) {
     this.extension = extension;
   }
@@ -160,11 +143,4 @@ public class ExtensionMapping implements Serializable {
     this.source = source;
   }
 
-  public void setDoiUsedForDatasetId(boolean doiUsedForDatasetId) {
-    this.doiUsedForDatasetId = doiUsedForDatasetId;
-  }
-
-  public void setLastModified(Date lastModified) {
-    this.lastModified = lastModified;
-  }
 }

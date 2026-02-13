@@ -1,7 +1,9 @@
 package org.gbif.ipt.action;
 
 import org.gbif.ipt.config.AppConfig;
+import org.gbif.ipt.config.Constants;
 import org.gbif.ipt.model.User;
+import org.gbif.ipt.model.User.Role;
 import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.admin.UserAccountManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
@@ -13,22 +15,23 @@ import com.google.inject.Inject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Logger;
 
-/**
- * Action handling account updates, such as changing user name and password.
- */
 public class AccountAction extends POSTAction {
 
   // logging
   private static final Logger LOG = Logger.getLogger(AccountAction.class);
 
-  private static final long serialVersionUID = 5092204508303815778L;
-
   private final UserAccountManager userManager;
-  private final UserValidator validator = new UserValidator();
+  private final UserValidator userValidation = new UserValidator();
 
+  private String redirectUrl;
   private String email;
+  private String password;
   private String password2;
   private User user;
+  // to show admin contact
+  private User admin;
+  private String lostPswdEmailSubject;
+  private String lostPswdEmailBody;
 
   @Inject
   public AccountAction(SimpleTextProvider textProvider, AppConfig cfg, RegistrationManager registrationManager,
@@ -46,9 +49,72 @@ public class AccountAction extends POSTAction {
     return super.execute();
   }
 
+  public User getAdmin() {
+    return admin;
+  }
+
+  public String getEmail() {
+    return email;
+  }
+
+  public String getLostPswdEmailBody() {
+    return lostPswdEmailBody;
+  }
+
+  public String getLostPswdEmailSubject() {
+    return lostPswdEmailSubject;
+  }
+
+  public String getPassword() {
+    return password;
+  }
+
+  public String getPassword2() {
+    return password2;
+  }
+
+  public String getRedirectUrl() {
+    return redirectUrl;
+  }
+
+  public User getUser() {
+    return user;
+  }
+
+  public String login() throws IOException {
+    // login
+    if (email != null) {
+      User authUser = userManager.authenticate(email, password);
+      if (authUser == null) {
+        addActionError(getText("admin.user.wrong.email.password.combination"));
+        LOG.info("User " + email + " failed to log in");
+      } else {
+        LOG.info("User " + email + " logged in successfully");
+        authUser.setLastLoginToNow();
+        userManager.save();
+        session.put(Constants.SESSION_USER, authUser);
+        // remember previous URL to redirect back to
+        setRedirectUrl();
+        return SUCCESS;
+      }
+    }
+    return INPUT;
+  }
+
+  public String logout() {
+    redirectUrl = getBase() + "/";
+    session.clear();
+    return SUCCESS;
+  }
+
   @Override
   public void prepare() {
     super.prepare();
+    // populate admin user
+    admin = userManager.list(Role.Admin).get(0);
+    lostPswdEmailSubject = getText("login.forgottenpassword.mail.subject");
+    lostPswdEmailBody = getTextWithDynamicArgs("login.forgottenpassword.mail.body", admin.getName(), "",
+      cfg.getBaseUrl() + "/admin/users.do");
     if (getCurrentUser() != null) {
       // modify existing user in session
       user = getCurrentUser();
@@ -58,66 +124,73 @@ public class AccountAction extends POSTAction {
   @Override
   public String save() {
     try {
-      if (validator.validate(this, user)) {
-        addActionMessage(getText("admin.user.account.updated"));
-        LOG.debug("The user account has been updated");
-        userManager.save();
-        return SUCCESS;
+      // update passwords?
+      if (password != null||password !="") {
+        user.setPassword(password);
       }
+      addActionMessage(getText("admin.user.changed"));
+      userManager.save();
+      return SUCCESS;
     } catch (IOException e) {
-      addActionError(getText("admin.user.account.saveError"));
-      LOG.error("The user account change could not be made: " + e.getMessage(), e);
+      addActionError(getText("admin.user.saveError"));
       addActionError(e.getMessage());
+      return INPUT;
     }
-    return INPUT;
-  }
-
-  @Override
-  public void validateHttpPostOnly() {
-    if (user != null) {
-      String trimmedPassword = StringUtils.trimToNull(user.getPassword());
-      String trimmedPassword2 = StringUtils.trimToNull(password2);
-
-      // passwords don't match?
-      if (trimmedPassword != null && !trimmedPassword.equals(trimmedPassword2)) {
-        addFieldError("password2", getText("validation.password2.wrong"));
-        LOG.error("The passwords entered do not match");
-        password2 = null;
-      }
-      // password empty?
-      else if (trimmedPassword == null) {
-        addFieldError("user.password", getText("validation.password.reentered"));
-        LOG.error("The primary password entered is empty");
-      }
-      // otherwise set password even if it's too short - it gets validated during save
-      else {
-        user.setPassword(trimmedPassword);
-        LOG.error("The password has been reset");
-      }
-    }
-  }
-
-  public String getEmail() {
-    return email;
   }
 
   public void setEmail(String email) {
-    this.email = email;
+    this.email = StringUtils.trimToNull(email);
+    if (email != null) {
+      lostPswdEmailBody = getTextWithDynamicArgs("login.forgottenpassword.mail.body", admin.getName(), this.email,
+        cfg.getBaseUrl() + "/admin/user.do?id=" + this.email);
+    }
   }
 
-  public String getPassword2() {
-    return password2;
+  public void setPassword(String password) {
+    this.password = password;
   }
 
   public void setPassword2(String password2) {
     this.password2 = password2;
   }
 
-  public User getUser() {
-    return user;
+  private void setRedirectUrl() {
+	  redirectUrl = getBase() + "/";
+	    // if we have a request refer back to the originally requested page
+	    if (req != null) {
+	    	
+	      String referer = req.getHeader("Referer");
+	      if (referer != null && referer.startsWith(cfg.getBaseUrl()) && !(referer.endsWith("login.do") || referer
+	        .endsWith("login"))) {
+	        redirectUrl = referer;
+	      }
+	    }
+	    
+	    if((redirectUrl.indexOf("manage")==-1)&&(redirectUrl.indexOf("admin")==-1)&&(redirectUrl.indexOf("error")==-1)&&(redirectUrl.indexOf("resource")==-1)){
+	    	redirectUrl=getBase() + "/manage/";
+	    }
+	    
+	    LOG.info("Redirecting to " + redirectUrl);
   }
 
   public void setUser(User user) {
     this.user = user;
   }
+
+  @Override
+  public void validateHttpPostOnly() {
+	  if (user != null) {
+	        userValidation.validate(this, user, true);
+	        // update passwords?
+	        if (password != null && !password.equals(password2)) {
+	          addFieldError("password2", getText("validation.password2.wrong"));
+	          password2 = null;
+	        } 
+	        if (password != null && password.length()<4){
+	      	addFieldError("password", getText("validation.password.required"));
+	          password = null;
+	        }
+	  }
+  }
+
 }

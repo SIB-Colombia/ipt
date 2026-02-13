@@ -26,7 +26,7 @@ public interface RegistryManager {
   void deregister(Resource resource) throws RegistryException;
 
   /**
-   * Gets list of all registered extensions from the Registry.
+   * Gets list of extensions from the Registry.
    *
    * @return list of extensions, or an empty list if none were retrieved from valid response
    *
@@ -55,48 +55,46 @@ public interface RegistryManager {
   Organisation getRegisteredOrganisation(String key);
 
   /**
-   * Gets list of all registered vocabularies from the Registry.
+   * Retrieves a list of Vocabulary from the Registry, but only the basic metadata, i.e. each without the list
+   * concepts.
    *
-   * @return list of vocabularies, or an empty list if none were retrieved from valid response
+   * @return list of thesauri, or an empty list if none were retrieved from valid response
    *
    * @throws RegistryException if the list of thesauri couldn't be populated
    */
   List<Vocabulary> getVocabularies() throws RegistryException;
 
   /**
-   * Register a new resource with the GBIF Registry associated with the IPT and organisation specified. Parses
-   * GBIF UUID key from response received.
+   * Register a new resource with the GBIF registry and associate with to the given organisation.
    *
    * @param resource     Resource being registered
    * @param organisation Organisation owning resource
    * @param ipt          IPT hosting resource
    *
-   * @return the GBIF UUID key of the newly created resource
+   * @return the newly created registry key for the resource
    *
-   * @throws RegistryException if registration failed for any reason, including a non valid UUID key was found
+   * @throws RegistryException if registration failed for any reason
    */
   UUID register(Resource resource, Organisation organisation, Ipt ipt) throws RegistryException;
 
   /**
-   * Register an IPT instance against the GBIF Registry. Parses GBIF UUID key from response received.
+   * Register an IPT instance against the GBIF Registry.
    *
    * @param ipt          IPT being registered
    * @param organisation the organisation to register the IPT with
    *
-   * @return the GBIF UUID key of newly registered IPT
+   * @return key of newly registered IPT
    *
-   * @throws RegistryException if registration failed for any reason, including a non valid UUID key was found
+   * @throws RegistryException if registration failed for any reason, including a non empty key was found
    */
   String registerIPT(Ipt ipt, Organisation organisation) throws RegistryException;
 
   /**
-   * Update an IPT instance against the GBIF Registry. Also updates all registered resources against the GBIF Registry.
-   * This method ensures the GBIF Registry has the correct endpoint URLs for both the IPT and all its registered
-   * resources.
+   * Update an IPT instance against the GBIF Registry.
    *
    * @param ipt IPT whose registration is being updated
    *
-   * @throws RegistryException if updating IPT or any registered resource was unsuccessful for any reason
+   * @throws RegistryException if update was unsuccessful for any reason
    */
   void updateIpt(Ipt ipt) throws RegistryException;
 

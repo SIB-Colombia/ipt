@@ -36,6 +36,7 @@ import org.gbif.metadata.eml.TemporalCoverage;
 import org.gbif.metadata.eml.TemporalCoverageType;
 
 import java.awt.Color;
+import java.net.URL;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -47,7 +48,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 
-import com.google.common.base.Strings;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.lowagie.text.Anchor;
@@ -89,7 +89,7 @@ public class Eml2Rtf {
   private ResourceManager resourceManager;
 
   /**
-   * Add abstract section. This corresponds to resource's description, broken into one or more paragraphs.
+   * Add abstract section. This corresponds to resource's description.
    * 
    * @param doc Document
    * @param eml EML
@@ -103,12 +103,8 @@ public class Eml2Rtf {
       p.add(new Phrase(getText("rtf.abstract"), fontTitle));
       p.add(Chunk.NEWLINE);
       p.add(Chunk.NEWLINE);
-      for (String para : eml.getDescription()) {
-        if (!Strings.isNullOrEmpty(para)) {
-          p.add(para.replace("\r\n", "\n"));
-          p.add(Chunk.NEWLINE);
-        }
-      }
+      p.add(eml.getDescription().replace("\r\n", "\n"));
+      p.add(Chunk.NEWLINE);
       doc.add(p);
       p.clear();
     }
@@ -159,21 +155,13 @@ public class Eml2Rtf {
   private void addAuthors(Document doc, Eml eml) throws DocumentException {
     // Creating set of authors with different names. (first names + last names).
     HashSet<Agent> tempAgents = new LinkedHashSet<Agent>();
-    for (Agent creator: eml.getCreators()) {
-      if (!Strings.isNullOrEmpty(creator.getLastName())) {
-        tempAgents.add(creator);
-      }
+    if (exists(eml.getResourceCreator()) && exists(eml.getResourceCreator().getLastName())) {
+      tempAgents.add(eml.getResourceCreator());
     }
-    for (Agent metadataProvider: eml.getMetadataProviders()) {
-      if (!Strings.isNullOrEmpty(metadataProvider.getLastName())) {
-        tempAgents.add(metadataProvider);
-      }
+    if (exists(eml.getMetadataProvider()) && exists(eml.getMetadataProvider().getLastName())) {
+      tempAgents.add(eml.getMetadataProvider());
     }
-    for (Agent party: eml.getAssociatedParties()) {
-      if (!Strings.isNullOrEmpty(party.getLastName())) {
-        tempAgents.add(party);
-      }
-    }
+    tempAgents.addAll(eml.getAssociatedParties());
 
     // comparing and removing those repeated agents with same name and same address.
     Collection<Integer> toRemove = new ArrayList<Integer>();
@@ -285,37 +273,31 @@ public class Eml2Rtf {
     p.add(new Phrase(getText("rtf.authors") + ": ", fontTitle));
     p.setFont(font);
     boolean isFirst = true;
-    for (Agent creator: eml.getCreators()) {
-      if (!Strings.isNullOrEmpty(creator.getFirstName())) {
-        p.add(creator.getFirstName() + " ");
+    if (exists(eml.getResourceCreator())) {
+      if (exists(eml.getResourceCreator().getFirstName())) {
+        p.add(eml.getResourceCreator().getFirstName() + " ");
       }
-      p.add(creator.getLastName());
-      if (!Strings.isNullOrEmpty(creator.getEmail())) {
-        p.add(" (" + creator.getEmail() + ")");
+      p.add(eml.getResourceCreator().getLastName());
+      if (exists(eml.getResourceCreator().getEmail())) {
+        p.add(" (" + eml.getResourceCreator().getEmail() + ")");
       }
       isFirst = false;
     }
-    for (Agent metadataProvider: eml.getMetadataProviders()) {
+    if (exists(eml.getMetadataProvider())) {
       boolean sameAsCreator = false;
-      for (Agent creator: eml.getCreators()) {
-        if (equal(metadataProvider.getAddress(), creator.getAddress()) && equal(
-          metadataProvider.getEmail(), creator.getEmail())) {
-          sameAsCreator = true;
-          break;
-        }
+      if (!isFirst) {
+        sameAsCreator = equal(eml.getMetadataProvider().getAddress(), eml.getResourceCreator().getAddress()) && equal(
+          eml.getMetadataProvider().getEmail(), eml.getResourceCreator().getEmail());
       }
       if (!sameAsCreator) {
-        if (!isFirst) {
-          p.add(", ");
+        p.add(", ");
+        if (exists(eml.getMetadataProvider().getFirstName())) {
+          p.add(eml.getMetadataProvider().getFirstName() + " ");
         }
-        if (!Strings.isNullOrEmpty(metadataProvider.getFirstName())) {
-          p.add(metadataProvider.getFirstName() + " ");
+        p.add(eml.getMetadataProvider().getLastName());
+        if (exists(eml.getMetadataProvider().getEmail())) {
+          p.add(" (" + eml.getMetadataProvider().getEmail() + ")");
         }
-        p.add(metadataProvider.getLastName());
-        if (!Strings.isNullOrEmpty(metadataProvider.getEmail())) {
-          p.add(" (" + metadataProvider.getEmail() + ")");
-        }
-        isFirst = false;
       }
     }
     p.add(Chunk.NEWLINE);
@@ -398,7 +380,12 @@ public class Eml2Rtf {
         p.add(getText("rtf.unknown"));
       }
       p.add(Chunk.NEWLINE);
-      addLicense(p, eml);
+      if (exists(eml.getIntellectualRights())) {
+        p.add(new Phrase(getText("rtf.license") + ": ", fontTitle));
+        p.add(eml.getIntellectualRights().replace("\r\n", "\n"));
+        p.add(Chunk.NEWLINE);
+      }
+
       doc.add(p);
     } else {
       // If no data is uploaded/published through the IPT but there are one or more "External links"
@@ -418,32 +405,17 @@ public class Eml2Rtf {
           p.add(getText("rtf.unknown"));
         }
         p.add(Chunk.NEWLINE);
-        addLicense(p, eml);
+        if (exists(eml.getIntellectualRights())) {
+          p.add(new Phrase(getText("rtf.license") + ": ", fontTitle));
+          p.add(eml.getIntellectualRights());
+          p.add(Chunk.NEWLINE);
+        }
         doc.add(p);
       }
     }
     // Add external datasets
     addExternalLinks(doc, eml);
     p.clear();
-  }
-
-  /**
-   * Add license to a Paragraph, where title of license links out to license text. E.g.
-   * "Licences of use: Public Domain (CC0 1.0)"
-   *
-   * @param p Paragraph
-   * @param eml Eml
-   */
-  private void addLicense(Paragraph p, Eml eml) throws DocumentException {
-    String licenseTitle = eml.parseLicenseTitle();
-    String licenseUrl = eml.parseLicenseUrl();
-    if (!Strings.isNullOrEmpty(licenseTitle) && !Strings.isNullOrEmpty(licenseUrl)) {
-      p.add(new Phrase(getText("rtf.license") + ": ", fontTitle));
-      Anchor licenseLink = new Anchor(eml.parseLicenseTitle(), fontLink);
-      licenseLink.setReference(eml.parseLicenseUrl());
-      p.add(licenseLink);
-      p.add(Chunk.NEWLINE);
-    }
   }
 
   /**
@@ -677,36 +649,30 @@ public class Eml2Rtf {
    * @throws DocumentException if problem occurs during add
    */
   private void addNaturalCollections(Document doc, Eml eml) throws DocumentException {
-    if (!eml.getCollections().isEmpty() || !eml.getTemporalCoverages().isEmpty() ||
-        !eml.getSpecimenPreservationMethods().isEmpty() || !eml.getJgtiCuratorialUnits().isEmpty()) {
-
+    if (exists(eml.getParentCollectionId()) || exists(eml.getCollectionName()) || exists(eml.getCollectionId()) || !eml
+      .getTemporalCoverages().isEmpty() || exists(eml.getSpecimenPreservationMethod()) || !eml.getJgtiCuratorialUnits()
+      .isEmpty()) {
       Paragraph p = new Paragraph();
       p.setAlignment(Element.ALIGN_JUSTIFIED);
       p.setFont(font);
-
-      for (org.gbif.metadata.eml.Collection collection: eml.getCollections()) {
-        if (exists(collection.getParentCollectionId()) || exists(collection.getCollectionName()) || exists(collection.getCollectionId())) {
-          p.add(new Phrase(getText("rtf.collections.description"), fontTitle));
-          p.add(Chunk.NEWLINE);
-          p.add(Chunk.NEWLINE);
-          if (exists(collection.getParentCollectionId())) {
-            p.add(new Phrase(getText("rtf.collections.parent") + ": ", fontTitle));
-            p.add(collection.getParentCollectionId());
-            p.add(Chunk.NEWLINE);
-          }
-          if (exists(collection.getCollectionName())) {
-            p.add(new Phrase(getText("rtf.collections.name") + ": ", fontTitle));
-            p.add(collection.getCollectionName());
-            p.add(Chunk.NEWLINE);
-          }
-          if (exists(collection.getCollectionId())) {
-            p.add(new Phrase(getText("rtf.collections.identifier") + ": ", fontTitle));
-            p.add(collection.getCollectionId());
-            p.add(Chunk.NEWLINE);
-          }
-        }
+      if (exists(eml.getParentCollectionId())) {
+        p.add(new Phrase(getText("rtf.collections.description"), fontTitle));
+        p.add(Chunk.NEWLINE);
+        p.add(Chunk.NEWLINE);
+        p.add(new Phrase(getText("rtf.collections.parent") + ": ", fontTitle));
+        p.add(eml.getParentCollectionId());
+        p.add(Chunk.NEWLINE);
       }
-
+      if (exists(eml.getCollectionName())) {
+        p.add(new Phrase(getText("rtf.collections.name") + ": ", fontTitle));
+        p.add(eml.getCollectionName());
+        p.add(Chunk.NEWLINE);
+      }
+      if (exists(eml.getCollectionId())) {
+        p.add(new Phrase(getText("rtf.collections.identifier") + ": ", fontTitle));
+        p.add(eml.getCollectionId());
+        p.add(Chunk.NEWLINE);
+      }
       for (TemporalCoverage coverage : eml.getTemporalCoverages()) {
         if (coverage.getType() == TemporalCoverageType.FORMATION_PERIOD) {
           p.add(new Phrase(getText("rtf.collections.formatPeriod") + ": ", fontTitle));
@@ -721,19 +687,17 @@ public class Eml2Rtf {
           p.add(Chunk.NEWLINE);
         }
       }
-      for (String preservationMethod: eml.getSpecimenPreservationMethods()) {
-        if (exists(preservationMethod)) {
-          p.add(new Phrase(getText("rtf.collections.specimen") + ": ", fontTitle));
-          VocabularyConcept vocabConcept =
-            vocabManager.get(Constants.VOCAB_URI_PRESERVATION_METHOD).findConcept(preservationMethod);
-          // write preservation method in default language as matched from vocabulary or original value
-          if (exists(vocabConcept)) {
-            p.add(vocabConcept.getPreferredTerm(DEFAULT_LANGUAGE).getTitle());
-          } else {
-            p.add(preservationMethod.replace("\r\n", "\n"));
-          }
-          p.add(Chunk.NEWLINE);
+      if (exists(eml.getSpecimenPreservationMethod())) {
+        p.add(new Phrase(getText("rtf.collections.specimen") + ": ", fontTitle));
+        VocabularyConcept vocabConcept =
+          vocabManager.get(Constants.VOCAB_URI_PRESERVATION_METHOD).findConcept(eml.getSpecimenPreservationMethod());
+        // write preservation method in default language as matched from vocabulary or original value
+        if (exists(vocabConcept)) {
+          p.add(vocabConcept.getPreferredTerm(DEFAULT_LANGUAGE).getTitle());
+        } else {
+          p.add(eml.getSpecimenPreservationMethod().replace("\r\n", "\n"));
         }
+        p.add(Chunk.NEWLINE);
       }
       for (JGTICuratorialUnit unit : eml.getJgtiCuratorialUnits()) {
         p.add(new Phrase(getText("rtf.collections.curatorial") + ": ", fontTitle));
@@ -784,7 +748,7 @@ public class Eml2Rtf {
    * @throws DocumentException if problem occurs during add
    */
   private void addProjectData(Document doc, Eml eml) throws DocumentException {
-    if (exists(eml.getProject().getTitle()) || !eml.getProject().getPersonnel().isEmpty() || exists(
+    if (exists(eml.getProject().getTitle()) || exists(eml.getProject().getPersonnel().getFirstName()) || exists(
       eml.getProject().getFunding()) || exists(eml.getProject().getStudyAreaDescription().getDescriptorValue())
       || exists(eml.getProject().getDesignDescription())) {
       Paragraph p = new Paragraph();
@@ -798,19 +762,9 @@ public class Eml2Rtf {
         p.add(eml.getProject().getTitle());
         p.add(Chunk.NEWLINE);
       }
-      // list of project personnel
-      if (!eml.getProject().getPersonnel().isEmpty()) {
-        p.add(new Phrase(getText("rtf.project.personnel") + ": ", fontTitle));
-        Iterator<Agent> iter = eml.getProject().getPersonnel().iterator();
-        while (iter.hasNext()) {
-          Agent personnel = iter.next();
-          if (!Strings.isNullOrEmpty(personnel.getFirstName())) {
-            p.add(personnel.getFirstName() + " " + personnel.getLastName());
-          }
-          if (iter.hasNext()) {
-            p.add(", ");
-          }
-        }
+      p.add(new Phrase(getText("rtf.project.personnel") + ": ", fontTitle));
+      if (exists(eml.getProject().getPersonnel().getFirstName())) {
+        p.add(eml.getProject().getPersonnel().getFirstName() + " " + eml.getProject().getPersonnel().getLastName());
         p.add(Chunk.NEWLINE);
       }
       if (exists(eml.getProject().getFunding())) {
@@ -875,7 +829,7 @@ public class Eml2Rtf {
    * Construct IPT URL public resource link, and add it to the document. Only public or registered resources can
    * have a public resource link.
    * </p>
-   * e.g. Data published through GBIF: http://localhost:8090/ipt/resource?r=shortName
+   * e.g. Data published through GBIF: http://localhost:8090/ipt/resource.do?r=shortName
    * 
    * @param doc Document
    * @param resource Resource
@@ -895,13 +849,17 @@ public class Eml2Rtf {
       p.add(": ");
 
       // attach the IPT Public URL resource link
-      String link = appConfig.getResourceUrl(resource.getShortname());
-      Anchor resourceLink = new Anchor(link, fontLink);
-      resourceLink.setReference(link);
-      p.add(resourceLink);
-      p.add(Chunk.NEWLINE);
-      doc.add(p);
-      p.clear();
+      URL url = resourceManager.getPublicResourceLink(resource.getShortname());
+      String link = (url != null) ? url.toString() : null;
+      // the link only gets added, if it isn't null
+      if (link != null) {
+        Anchor resourceLink = new Anchor(link, fontLink);
+        resourceLink.setReference(link);
+        p.add(resourceLink);
+        p.add(Chunk.NEWLINE);
+        doc.add(p);
+        p.clear();
+      }
     }
   }
 
@@ -1140,7 +1098,6 @@ public class Eml2Rtf {
     Eml eml = resource.getEml();
     // configure page
     doc.setMargins(72, 72, 72, 72);
-    System.out.println(DataDir.CONFIG_DIR);
     // write metadata
     doc.addAuthor(resource.getCreator().getName());
     doc.addCreationDate();

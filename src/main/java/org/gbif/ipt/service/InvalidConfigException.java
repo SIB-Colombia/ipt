@@ -8,7 +8,7 @@ public class InvalidConfigException extends RuntimeException {
   /**
    * Generated.
    */
-  private static final long serialVersionUID = 8567781101282056985L;
+  private static final long serialVersionUID = 8568781101282056985L;
 
   public enum TYPE {
     /**
@@ -40,10 +40,6 @@ public class InvalidConfigException extends RuntimeException {
      */
     INVALID_EXTENSION,
     /**
-     * Vocabulary is invalid for some reason. For example it has XML breaking characters and can't be parsed.
-     */
-    INVALID_VOCABULARY,
-    /**
      * The IPT mode (test or production) has been set, and this cannot change.
      */
     DATADIR_ALREADY_REGISTERED,
@@ -55,10 +51,6 @@ public class InvalidConfigException extends RuntimeException {
      * Registration configuration cannot be read.
      */
     REGISTRATION_CONFIG,
-    /**
-     * Registration configuration has a bad configuration (e.g. 2 DOI accounts activated, when only 1 allowed).
-     */
-    REGISTRATION_BAD_CONFIG,
     /**
      * Resource configuration cannot be read.
      */
@@ -84,21 +76,9 @@ public class InvalidConfigException extends RuntimeException {
      */
     INVALID_RESOURCE_MIGRATION,
     /**
-     * The resource DOI cannot be registered as configured.
-     */
-    INVALID_DOI_REGISTRATION,
-    /**
      * The resource cannot be migrated as configured.
      */
-    AUTO_PUBLISHING_ALREADY_OFF,
-    /**
-     * Once a DOI registration agency account has been activated in the IPT, archival mode cannot be turned off fx.
-     */
-    DOI_REGISTRATION_ALREADY_ACTIVATED,
-    /**
-     * A properties file has been configured wrong.
-     */
-    INVALID_PROPERTIES_FILE
+    AUTO_PUBLISHING_ALREADY_OFF
   }
 
   protected TYPE type;

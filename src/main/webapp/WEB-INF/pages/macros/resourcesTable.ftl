@@ -7,11 +7,9 @@ resourcesTable macro: Generates a data table that has searching, pagination, and
 - sortOrder: The sort order of the columnToSortOn
 -->
 <#macro resourcesTable shownPublicly numResourcesShown sEmptyTable columnToSortOn sortOrder>
-
 <script type="text/javascript" charset="utf-8">
     <#assign emptyString="--">
     <#assign dotDot="..">
-    <#assign deletedString><@s.text name="manage.home.visible.deleted"/></#assign>
 
     /* Sorts columns having "sType": "number". It should handle numbers with locale specific separators, e.g. 1,000 */
     jQuery.extend( jQuery.fn.dataTableExt.oSort, {
@@ -38,21 +36,21 @@ resourcesTable macro: Generates a data table that has searching, pagination, and
     var aDataSet = [
       <#list resources as r>
           [<#if r.eml.logoUrl?has_content>'<img class="resourceminilogo" src="${r.eml.logoUrl}" />'<#else>'${emptyString}'</#if>,
-           "<a href='${baseURL}<#if !shownPublicly>/manage</#if>/resource?r=${r.shortname}'><if><#if r.title?has_content>${r.title?replace("\'", "\\'")?replace("\"", '\\"')}<#else>${r.shortname}</#if></a>",
-           <#if r.status=='REGISTERED'>'${r.organisation.alias?replace("\'", "\\'")?replace("\"", '\\"')!r.organisation.name?replace("\'", "\\'")?replace("\"", '\\"')}'<#else>'<@s.text name="manage.home.not.registered"/>'</#if>,
-           <#if r.coreType?has_content && types[r.coreType?lower_case]?has_content>'${types[r.coreType?lower_case]?replace("\'", "\\'")?replace("\"", '\\"')?cap_first!}'<#else>'${emptyString}'</#if>,
-           <#if r.subtype?has_content && datasetSubtypes[r.subtype?lower_case]?has_content >'${datasetSubtypes[r.subtype?lower_case]?replace("\'", "\\'")?replace("\"", '\\"')?cap_first!}'<#else>'${emptyString}'</#if>,
-           <#if r.recordsByExtension?? && r.recordsByExtension?size gt 1>'<a target="_blank" href="${baseURL}/resource?r=${r.shortname}#dataRecords">${r.recordsPublished!0}</a>'<#else>'${r.recordsPublished!0}'</#if>,
+           "<a href='${baseURL}<#if !shownPublicly>/manage</#if>/resource.do?r=${r.shortname}'><if><#if r.title?has_content>${r.title?replace("\'", "\\'")?replace("\"", '\\"')}<#else>${r.shortname}</#if></a>",
+           <#if r.status=='REGISTERED'>'${r.organisation.alias?replace("\'", "\\'")?replace("\"", '\\"')!r.organisation.name?replace("'", "\'")?replace("\"", '\\"')}'<#else>'<@s.text name="manage.home.not.registered"/>'</#if>,
+           <#if r.coreType?has_content && types[r.coreType?lower_case]?has_content>'${types[r.coreType?lower_case]?cap_first!}'<#else>'${emptyString}'</#if>,
+           <#if r.subtype?has_content && datasetSubtypes[r.subtype?lower_case]?has_content >'${datasetSubtypes[r.subtype?lower_case]?cap_first!}'<#else>'${emptyString}'</#if>,
+           '${r.recordsPublished!0}',
            '${r.modified?date}',
            <#if r.published>'${(r.lastPublished?date)!}'<#else>'<@s.text name="portal.home.not.published"/>'</#if>,
            '${(r.nextPublished?date?string("yyyy-MM-dd HH:mm:ss"))!'${emptyString}'}',
-           <#if r.status=='PRIVATE'>'<@s.text name="manage.home.visible.private"/>'<#elseif r.status=='DELETED'>'${deletedString}'<#else>'<@s.text name="manage.home.visible.public"/>'</#if>,
+           <#if r.status=='PRIVATE'>'<@s.text name="manage.home.visible.private"/>'<#else>'<@s.text name="manage.home.visible.public"/>'</#if>,
            <#if r.creator??>'${r.creator.firstname?replace("\'", "\\'")?replace("\"", '\\"')!} ${r.creator.lastname?replace("\'", "\\'")?replace("\"", '\\"')!}'<#else>'${emptyString}'</#if>]<#if r_has_next>,</#if>
       </#list>
     ];
 
     $(document).ready(function() {
-        $('#tableContainer').html( '<table cellpadding="3" cellspacing="3" border="0" class="display" id="rtable"></table>' );
+        $('#rtableContainer').html( '<table cellpadding="3" cellspacing="3" border="0" class="display" id="rtable"></table>' );
         $('#rtable').dataTable( {
             "aaData": aDataSet,
             "iDisplayLength": ${numResourcesShown},
@@ -60,7 +58,7 @@ resourcesTable macro: Generates a data table that has searching, pagination, and
             "bAutoWidth": false,
             "oLanguage": {
                 "sEmptyTable": "<@s.text name="${sEmptyTable}"/>",
-                "sZeroRecords": "<@s.text name="dataTables.sZeroRecords.resources"/>",
+                "sZeroRecords": "<@s.text name="dataTables.sZeroRecords"/>",
                 "sInfo": "<@s.text name="dataTables.sInfo"/>",
                 "sInfoEmpty": "<@s.text name="dataTables.sInfoEmpty"/>",
                 "sInfoFiltered": "<@s.text name="dataTables.sInfoFiltered"/>",
@@ -98,11 +96,6 @@ resourcesTable macro: Generates a data table that has searching, pagination, and
                   if (today > nextPublishedDate) {
                     oSettings.aoData[i].nTr.className += " rowInError";
                   }
-                  // warning fragile: index 9 must always equal visibility (only on manage page)
-                    var visibility = oSettings.aoData[i]._aData[9];
-                    if (visibility && visibility.toLowerCase() == '${deletedString?lower_case}') {
-                        oSettings.aoData[i].nTr.className += " rowInError";
-                    }
                 }
             }
         } );

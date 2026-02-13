@@ -2,20 +2,17 @@ package org.gbif.ipt.model;
 
 import org.gbif.dwc.terms.Term;
 import org.gbif.ipt.config.AppConfig;
-import org.gbif.metadata.DateUtils;
 
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.text.ParseException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import javax.annotation.Nullable;
 
 import com.google.common.base.Objects;
-import com.google.common.collect.Lists;
 import com.google.gson.annotations.SerializedName;
 import org.apache.commons.lang3.builder.CompareToBuilder;
 import org.apache.commons.lang3.builder.ToStringBuilder;
@@ -27,7 +24,7 @@ import static com.google.common.base.Objects.equal;
  */
 public class Extension implements Serializable {
 
-  private static final long serialVersionUID = 54294388543L;
+  private static final long serialVersionUID = 543543543L;
   private String title; // human title
   private String name; // table, file & xml tag naming. no whitespace allowed
   private URL url;
@@ -36,11 +33,9 @@ public class Extension implements Serializable {
   private String subject;
   private String description;
   private String namespace;
-  private boolean isLatest;
-  private Date issued;
   private URL link; // to documentation
   private boolean installed;
-  private List<ExtensionProperty> properties = Lists.newArrayList();
+  private List<ExtensionProperty> properties = new ArrayList<ExtensionProperty>();
   private Date modified = new Date();
 
   public void addProperty(ExtensionProperty property) {
@@ -72,9 +67,6 @@ public class Extension implements Serializable {
     return link;
   }
 
-  /**
-   * @return date the extension was last updated
-   */
   public Date getModified() {
     return modified;
   }
@@ -215,50 +207,4 @@ public class Extension implements Serializable {
     return new ToStringBuilder(this).append("name", this.name).append("rowType", this.rowType).toString();
   }
 
-  /**
-   * @return true if this Extension is the latest version, false otherwise
-   */
-  public boolean isLatest() {
-    return isLatest;
-  }
-
-  public void setLatest(boolean isLatest) {
-    this.isLatest = isLatest;
-  }
-
-  /**
-   * @return the date this Extension was issued/released/published.
-   */
-  @Nullable
-  public Date getIssued() {
-    return issued;
-  }
-
-  public void setIssued(Date issued) {
-    this.issued = issued;
-  }
-
-  /**
-   * Utility to set the issued date, converting it from a textual format.
-   *
-   * @param dateString To set
-   *
-   * @throws ParseException Should it be an erroneous format
-   */
-  public void setIssuedDateAsString(String dateString) throws ParseException {
-    issued = DateUtils.calendarDate(dateString);
-  }
-
-  /**
-   * @return ordered list of all groups in extension, in the order they appear in extension
-   */
-  public List<String> getGroups() {
-    List<String> groups = Lists.newArrayList();
-    for (ExtensionProperty property : properties) {
-      if (property.getGroup() != null && !groups.contains(property.getGroup())) {
-        groups.add(property.getGroup());
-      }
-    }
-    return groups;
-  }
 }

@@ -1,13 +1,14 @@
-<#ftl output_format="HTML">
-<#include "/WEB-INF/pages/inc/header.ftl">
+<#escape x as x?html>
+  <#include "/WEB-INF/pages/inc/header.ftl">
 <title><@s.text name="title"/></title>
   <#include "/WEB-INF/pages/inc/menu.ftl">
-  <#include "/WEB-INF/pages/macros/resourcesTable.ftl"/>
-<script type="text/javascript" language="javascript" src="${baseURL}/js/jquery/jquery-1.11.1.min.js"></script>
+  <#include "/WEB-INF/pages/macros/resourcesTableHome.ftl"/>
+<script type="text/javascript" language="javascript" src="${baseURL}/js/jquery/jquery.js"></script>
 <script type="text/javascript" language="javascript" src="${baseURL}/js/jquery/jquery.dataTables.js"></script>
-  <@resourcesTable shownPublicly=true numResourcesShown=20 sEmptyTable="dataTables.sEmptyTable.resources" columnToSortOn=1 sortOrder="asc" />
-<h1 class="rtableTitle"><@s.text name="portal.home.title"/></h1>
-<div id="tableContainer"></div>
+<script type="text/javascript" language="javascript" src="${baseURL}/js/jquery/jquery.dataTables.columnFilter.js"></script>
+  <@resourcesTable shownPublicly=true numResourcesShown=20 sEmptyTable="dataTables.sEmptyTable" columnToSortOn=1 sortOrder="asc" />
+<h1 class="rtableTitle"><img src="${baseURL}/images/icons/recursos.png"><@s.text name="portal.home.title"/></h1>
+<div id="rtableContainer"></div>
 
 <!-- RSS Feed shown if there are resources -->
   <#if (resources?size>0)>
@@ -19,3 +20,4 @@
   </#if>
 
   <#include "/WEB-INF/pages/inc/footer.ftl">
+</#escape>

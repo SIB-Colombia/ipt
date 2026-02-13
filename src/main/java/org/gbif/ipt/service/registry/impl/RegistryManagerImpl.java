@@ -1,6 +1,5 @@
 package org.gbif.ipt.service.registry.impl;
 
-import org.gbif.api.model.common.DOI;
 import org.gbif.dwc.terms.DwcTerm;
 import org.gbif.ipt.action.BaseAction;
 import org.gbif.ipt.config.AppConfig;
@@ -10,30 +9,23 @@ import org.gbif.ipt.model.Extension;
 import org.gbif.ipt.model.Ipt;
 import org.gbif.ipt.model.Organisation;
 import org.gbif.ipt.model.Resource;
-import org.gbif.ipt.model.VersionHistory;
 import org.gbif.ipt.model.Vocabulary;
-import org.gbif.ipt.model.voc.PublicationStatus;
 import org.gbif.ipt.service.BaseManager;
 import org.gbif.ipt.service.RegistryException;
 import org.gbif.ipt.service.RegistryException.TYPE;
 import org.gbif.ipt.service.admin.RegistrationManager;
-import org.gbif.ipt.service.manage.ResourceManager;
 import org.gbif.ipt.service.registry.RegistryManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
 import org.gbif.ipt.utils.RegistryEntryHandler;
 import org.gbif.ipt.validation.AgentValidator;
 import org.gbif.metadata.eml.Agent;
 import org.gbif.metadata.eml.Eml;
-import org.gbif.metadata.eml.EmlFactory;
 import org.gbif.utils.HttpUtil;
 import org.gbif.utils.HttpUtil.Response;
 
 import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.net.ConnectException;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
@@ -42,22 +34,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 
-import com.google.common.annotations.VisibleForTesting;
-import com.google.common.base.Joiner;
-import com.google.common.base.Preconditions;
 import com.google.common.base.Strings;
-import com.google.common.collect.Lists;
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import com.google.inject.Inject;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.SystemUtils;
 import org.apache.http.NameValuePair;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
@@ -76,7 +63,6 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   private static final String SERVICE_TYPE_EML = "EML";
   private static final String SERVICE_TYPE_OCCURRENCE = "DWC-ARCHIVE-OCCURRENCE";
   private static final String SERVICE_TYPE_CHECKLIST = "DWC-ARCHIVE-CHECKLIST";
-  private static final String SERVICE_TYPE_SAMPLING_EVENT = "DWC-ARCHIVE-SAMPLING-EVENT";
   private static final String SERVICE_TYPE_RSS = "RSS";
   private static final String CONTACT_TYPE_TECHNICAL = "technical";
   private static final String CONTACT_TYPE_ADMINISTRATIVE = "administrative";
@@ -87,21 +73,19 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   private Gson gson;
 
   private ConfigWarnings warnings;
-  private ResourceManager resourceManager;
+
   // create instance of BaseAction - allows class to retrieve i18n terms via getText()
   private BaseAction baseAction;
 
   @Inject
   public RegistryManagerImpl(AppConfig cfg, DataDir dataDir, HttpUtil httpUtil, SAXParserFactory saxFactory,
-    ConfigWarnings warnings, SimpleTextProvider textProvider, RegistrationManager registrationManager,
-    ResourceManager resourceManager)
+    ConfigWarnings warnings, SimpleTextProvider textProvider, RegistrationManager registrationManager)
     throws ParserConfigurationException, SAXException {
     super(cfg, dataDir);
     this.saxParser = saxFactory.newSAXParser();
     this.http = httpUtil;
-    this.gson = new GsonBuilder().setDateFormat("yyyy-MM-dd").create();
+    this.gson = new Gson();
     this.warnings = warnings;
-    this.resourceManager = resourceManager;
     baseAction = new BaseAction(textProvider, cfg, registrationManager);
   }
 
@@ -109,25 +93,9 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
     List<NameValuePair> data = new ArrayList<NameValuePair>();
 
     Eml eml = resource.getEml();
-
-    // the DOI assigned/registered to the last published public version (not the DOI reserved)
-    DOI doi = resource.getAssignedDoi();
-    if (doi != null) {
-      data.add(new BasicNameValuePair("doi", doi.toString()));
-      log.debug("Including registry param doi=" + doi.toString());
-    }
-    // otherwise try using the DOI citation identifier of the last published public version, see issue #1276
-    else {
-      DOI existingDoi = getLastPublishedVersionExistingDoi(resource);
-      if (existingDoi != null) {
-        data.add(new BasicNameValuePair("doi", existingDoi.toString()));
-        log.debug("Including registry param doi=" + existingDoi.toString());
-      }
-    }
-
     data.add(new BasicNameValuePair("name", resource.getTitle() != null ? StringUtils.trimToEmpty(resource.getTitle())
       : StringUtils.trimToEmpty(resource.getShortname())));
-    data.add(new BasicNameValuePair("description", Joiner.on(SystemUtils.LINE_SEPARATOR).join(eml.getDescription())));
+    data.add(new BasicNameValuePair("description", StringUtils.trimToEmpty(resource.getDescription())));
     data.add(new BasicNameValuePair("homepageURL", StringUtils.trimToEmpty(eml.getDistributionUrl())));
     data.add(new BasicNameValuePair("logoURL", StringUtils.trimToEmpty(eml.getLogoUrl())));
 
@@ -163,11 +131,10 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   }
 
   /**
-   * Builds service type parameters used in push or post to Registry. There can only be 4 different types of Services
-   * that the IPT registers: EML, DWC-ARCHIVE-OCCURRENCE, DWC-ARCHIVE-CHECKLIST, DWC-ARCHIVE-SAMPLING-EVENT - that's it.
-   *
+   * Builds service type parameters used in push or post to Registry. There can only be 3 different types of Services
+   * that the IPT registers: EML, DWC-ARCHIVE-OCCURRENCE or DWC-ARCHIVE-CHECKLIST - that's it.
+   * 
    * @param resource published resource
-   *
    * @return RegistryServices object, with urls and types strings
    */
   private RegistryServices buildServiceTypeParams(Resource resource) {
@@ -177,7 +144,7 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
     rs.serviceTypes = SERVICE_TYPE_EML;
     rs.serviceURLs = cfg.getResourceEmlUrl(resource.getShortname());
 
-    // check are there any other services: DWC-ARCHIVE-OCCURRENCE, DWC-ARCHIVE-CHECKLIST, or DWC-ARCHIVE-SAMPLING-EVENT
+    // now check if there are any other services: either DWC-ARCHIVE-OCCURRENCE or DWC-ARCHIVE-CHECKLIST
     if (resource.hasPublishedData() && resource.getCoreTypeTerm() != null) {
       if (DwcTerm.Occurrence == resource.getCoreTypeTerm()) {
         log.debug("Registering EML & DwC-A Occurrence Service");
@@ -187,10 +154,6 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
         log.debug("Registering EML & DwC-A Checklist Service");
         rs.serviceURLs += "|" + cfg.getResourceArchiveUrl(resource.getShortname());
         rs.serviceTypes += "|" + SERVICE_TYPE_CHECKLIST;
-      } else if (DwcTerm.Event == resource.getCoreTypeTerm()) {
-        log.debug("Registering EML & DwC-A Sampling Event Service");
-        rs.serviceURLs += "|" + cfg.getResourceArchiveUrl(resource.getShortname());
-        rs.serviceTypes += "|" + SERVICE_TYPE_SAMPLING_EVENT;
       } else {
         log.warn("Unknown core resource type " + resource.getCoreTypeTerm());
         log.debug("Registering EML service only");
@@ -213,7 +176,6 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
         if (HttpUtil.success(resp)) {
           log.info("The resource has been deleted. Resource key: " + resource.getKey().toString());
         } else {
-          log.error("Deregister resource response received=" + resp.getStatusCode() + ": " + resp.content);
           throw new RegistryException(TYPE.BAD_RESPONSE, "Empty registry response");
         }
       } else {
@@ -241,11 +203,11 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
    * @see org.gbif.ipt.service.registry.RegistryManager#getExtensions()
    */
   public List<Extension> getExtensions() throws RegistryException {
-    Map<String, List<Extension>> jSONExtensions = gson
+    Map<String, List<Extension>> jSONextensions = gson
       .fromJson(requestHttpGetFromRegistry(getExtensionsURL(true)).content,
         new TypeToken<Map<String, List<Extension>>>() {
         }.getType());
-    return (jSONExtensions.get("extensions") == null) ? new ArrayList<Extension>() : jSONExtensions.get("extensions");
+    return (jSONextensions.get("extensions") == null) ? new ArrayList<Extension>() : jSONextensions.get("extensions");
   }
 
   /**
@@ -399,23 +361,30 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
    * 4. if (3) is incomplete return null.
    */
   private Agent getPrimaryContact(Eml eml) {
-    List<Agent> agents = Lists.newArrayList();
-    for (Agent contact: eml.getContacts()) {
-      contact.setRole("PointOfContact");
-      agents.add(contact);
-    }
-    for (Agent creator: eml.getCreators()) {
-      creator.setRole("Originator");
-      agents.add(creator);
-    }
-    for (Agent metadataProvider: eml.getMetadataProviders()) {
-      metadataProvider.setRole("MetadataProvider");
-      agents.add(metadataProvider);
-    }
-    for (Agent agent: agents) {
-      if (AgentValidator.hasCompleteContactInfo(agent)) {
-        return agent;
+    Agent[] primaryContacts = new Agent[3];
+    primaryContacts[0] = eml.getContact();
+    primaryContacts[1] = eml.getResourceCreator();
+    primaryContacts[2] = eml.getMetadataProvider();
+    int position = 0;
+    for (Agent primaryContact : primaryContacts) {
+      if (primaryContact != null && AgentValidator.hasCompleteContactInfo(primaryContact)) {
+        // Setting the role to use it only in the primaryContact type validation, then it will return to null.
+        switch (position) {
+          case 0:
+            primaryContact.setRole("PointOfContact");
+            break;
+          case 1:
+            primaryContact.setRole("Originator");
+            break;
+          case 2:
+            primaryContact.setRole("MetadataProvider");
+            break;
+          default:
+            // it should never come here.
+        }
+        return primaryContact;
       }
+      position++;
     }
     return null;
   }
@@ -436,11 +405,10 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
    * @see org.gbif.ipt.service.registry.RegistryManager#getVocabularies()
    */
   public List<Vocabulary> getVocabularies() throws RegistryException {
-    Map<String, List<Vocabulary>> jSONVocabularies = gson
-      .fromJson(requestHttpGetFromRegistry(getVocabulariesURL(true)).content,
+    Map<String, List<Vocabulary>> map = gson.fromJson(requestHttpGetFromRegistry(getVocabulariesURL(true)).content,
       new TypeToken<Map<String, List<Vocabulary>>>() {
       }.getType());
-    return (jSONVocabularies.get("thesauri") == null) ? new ArrayList<Vocabulary>() : jSONVocabularies.get("thesauri");
+    return (map.get("thesauri") == null) ? new ArrayList<Vocabulary>() : map.get("thesauri");
   }
 
   /*
@@ -492,7 +460,7 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   /**
    * Executes an HTTP Get Request against the GBIF Registry. If the content is not null, the Response is returned.
    * Otherwise, if the content was null, or an exception occurred, it throws the appropriate type of RegistryException.
-   *
+   * 
    * @param url Get request URL
    * @return Response if the content was not null, or a RegistryException
    * @throws RegistryException (with RegistryException.type) if the content was null or an exception occurred
@@ -536,7 +504,7 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
 
   /**
    * Populate credentials for Organisation ws request.
-   *
+   * 
    * @param org Organisation
    * @return credentials
    */
@@ -545,127 +513,98 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   }
 
   public UUID register(Resource resource, Organisation org, Ipt ipt) throws RegistryException {
-    log.debug("Registering resource...");
-
     if (!resource.isPublished()) {
       log.warn("Cannot register, resource not published yet");
       return null;
     }
 
-    // populate params for ws call to register resource
+    // registering a new resource
+    log.debug("Last published: " + resource.getLastPublished());
+
     List<NameValuePair> data = buildRegistryParameters(resource);
     // add additional ipt and organisation parameters
     data.add(new BasicNameValuePair("organisationKey", StringUtils.trimToEmpty(org.getKey().toString())));
     data.add(new BasicNameValuePair("iptKey", StringUtils.trimToEmpty(ipt.getKey().toString())));
 
-    Response resp;
     try {
-      resp = http.post(getIptResourceUri(), null, null, orgCredentials(org),
-        new UrlEncodedFormEntity(data, Charset.forName("UTF-8")));
-    } catch (URISyntaxException e) {
-      throw new RegistryException(TYPE.BAD_REQUEST, "Register resource failed: request URI invalid", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Register resource failed: I/O exception occurred", e);
-    }
-
-    if (HttpUtil.success(resp)) {
-      log.info("Register resource was successful!");
-    } else {
-      TYPE type = getRegistryExceptionType(resp.getStatusCode());
-      throw new RegistryException(type, "Register resource failed: " + resp.getStatusLine());
-    }
-
-    // parse GBIF UDDI key
-    String key;
-    try {
-      saxParser.parse(getStream(resp.content), newRegistryEntryHandler);
-      key = newRegistryEntryHandler.key;
-      if (StringUtils.trimToNull(key) == null) {
-        key = newRegistryEntryHandler.resourceKey;
+      UrlEncodedFormEntity uefe = new UrlEncodedFormEntity(data, Charset.forName("UTF-8"));
+      Response result = http.post(getIptResourceUri(), null, null, orgCredentials(org), uefe);
+      if (result != null) {
+        // read new UDDI ID
+        saxParser.parse(getStream(result.content), newRegistryEntryHandler);
+        String key = newRegistryEntryHandler.key;
+        if (StringUtils.trimToNull(key) == null) {
+          key = newRegistryEntryHandler.resourceKey;
+        }
+        try {
+          UUID uuidKey = UUID.fromString(key);
+          if (uuidKey != null) {
+            resource.setKey(uuidKey);
+            resource.setOrganisation(org);
+            log.info("A new resource has been registered with GBIF. Key = " + key);
+            return uuidKey;
+          } else {
+            throw new RegistryException(TYPE.BAD_RESPONSE, "Missing UUID key in response");
+          }
+        } catch (IllegalArgumentException e) {
+          throw new RegistryException(TYPE.BAD_RESPONSE, "Invalid UUID key in response");
+        }
       }
-    } catch (SAXException e) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from resource registration couldn't be parsed", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Response received from resource registration couldn't be parsed", e);
+      throw new RegistryException(TYPE.BAD_RESPONSE, "Empty registry response");
+    } catch (Exception e) {
+      String msg = "Bad registry response: " + e.getMessage();
+      log.error(msg, e);
+      throw new RegistryException(TYPE.BAD_RESPONSE, msg);
     }
-
-    // ensure non-empty key was found
-    if (StringUtils.trimToNull(key) == null) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from resource registration missing key!");
-    }
-
-    // ensure valid UUID was found
-    UUID uuidKey;
-    try {
-      uuidKey = UUID.fromString(key);
-    } catch (IllegalArgumentException e) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from resource registration has invalid key");
-    }
-
-    log.info("A new resource has been registered with GBIF. [Key=" + key + "]");
-    resource.setKey(uuidKey);
-    resource.setOrganisation(org);
-    return uuidKey;
   }
 
+  /*
+   * (non-Javadoc)
+   * @see org.gbif.ipt.service.registry.RegistryManager#registerIPT(org.gbif.ipt.model.Ipt)
+   */
   public String registerIPT(Ipt ipt, Organisation org) throws RegistryException {
+    // registering IPT resource
     log.info("Registering IPT instance...");
 
-    // populate params for ws call to register IPT
-    String orgKey = org.getKey().toString();
+    // populate params for ws
+    String orgKey = (org != null && org.getKey() != null) ? org.getKey().toString() : null;
     List<NameValuePair> data = buildIPTParameters(ipt, orgKey);
-    // add IPT password used for updating the IPT
+
+    // add IPT password used for updating the IPT's own metadata & issuing atomic updateURL operations
     data.add(new BasicNameValuePair("wsPassword", StringUtils.trimToEmpty(ipt.getWsPassword()))); // IPT instance
 
-    Response resp;
-    try {
-      resp = http
-        .post(getIptUri(), null, null, orgCredentials(org), new UrlEncodedFormEntity(data, Charset.forName("UTF-8")));
-    } catch (URISyntaxException e) {
-      throw new RegistryException(TYPE.BAD_REQUEST, "Register IPT failed: request URI invalid", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Register IPT failed: I/O exception occurred", e);
-    }
-
-    if (HttpUtil.success(resp)) {
-      log.info("Register IPT was successful!");
-    } else {
-      TYPE type = getRegistryExceptionType(resp.getStatusCode());
-      throw new RegistryException(type, "Register IPT failed: " + resp.getStatusLine());
-    }
-
-    // parse GBIF UUID key from response
     String key;
     try {
-      saxParser.parse(getStream(resp.content), newRegistryEntryHandler);
-      key = newRegistryEntryHandler.key;
-    } catch (SAXException e) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from IPT registration couldn't be parsed", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Response received from IPT registration couldn't be parsed", e);
+      UrlEncodedFormEntity uefe = new UrlEncodedFormEntity(data, Charset.forName("UTF-8"));
+      Response result = http.post(getIptUri(), null, null, orgCredentials(org), uefe);
+      if (result != null) {
+        // read new UDDI ID
+        saxParser.parse(getStream(result.content), newRegistryEntryHandler);
+        key = newRegistryEntryHandler.key;
+        // ensure key was found, otherwise throw Exception
+        if (StringUtils.trimToNull(key) == null) {
+          String msg = "Newly registered IPT Key not found";
+          log.error(msg);
+          throw new RegistryException(TYPE.BAD_RESPONSE, msg);
+        }
+        log.info("A new ipt has been registered with GBIF. Key = " + key);
+        ipt.setKey(key);
+      } else {
+        String msg = "Bad registry response, response was null";
+        log.error(msg);
+        throw new RegistryException(TYPE.BAD_RESPONSE, msg);
+      }
+    } catch (Exception e) {
+      String msg = "Bad registry response: " + e.getMessage();
+      log.error(msg, e);
+      throw new RegistryException(TYPE.BAD_RESPONSE, msg);
     }
-
-    // ensure non-empty key was found
-    if (StringUtils.trimToNull(key) == null) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from IPT registration missing key!");
-    }
-
-    // ensure valid UUID was found
-    UUID uuidKey;
-    try {
-      uuidKey = UUID.fromString(key);
-    } catch (IllegalArgumentException e) {
-      throw new RegistryException(TYPE.BAD_RESPONSE, "Response received from IPT registration has invalid key");
-    }
-
-    log.info("A new ipt has been registered with GBIF. [Key=" + uuidKey.toString() + "]");
-    ipt.setKey(uuidKey.toString());
     return key;
   }
 
   /**
    * Populate credentials for IPT ws request.
-   *
+   * 
    * @param ipt IPT
    * @return credentials
    */
@@ -675,7 +614,7 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
 
   /**
    * Populate a list of name value pairs used in the common ws requests for IPT registrations and updates.
-   *
+   * 
    * @param ipt IPT
    * @param organisationKey Organisation key string
    * @return list of name value pairs, or an empty list if the IPT or organisation key were null
@@ -703,100 +642,58 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
   }
 
   public void updateIpt(Ipt ipt) throws RegistryException {
-    log.info("Update IPT registration...");
+    log.info("Updating IPT registration...");
 
-    // populate params for ws call to update IPT
+    // populate params for ws
     String orgKey = (ipt != null && ipt.getOrganisationKey() != null) ? ipt.getOrganisationKey().toString() : null;
     List<NameValuePair> data = buildIPTParameters(ipt, orgKey);
 
-    Response resp;
     try {
-      resp = http.post(getIptUpdateUri(ipt.getKey().toString()), null, null, iptCredentials(ipt),
+      Response resp = http.post(getIptUpdateUri(ipt.getKey().toString()), null, null, iptCredentials(ipt),
         new UrlEncodedFormEntity(data, Charset.forName("UTF-8")));
-    } catch (URISyntaxException e) {
-      throw new RegistryException(TYPE.BAD_REQUEST, "Update IPT registration failed: request URI invalid", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Update IPT registration failed: I/O exception occurred", e);
-    }
-
-    if (HttpUtil.success(resp)) {
-      log.info("Update IPT registration was successful!");
-    } else {
-      // to continue updating registered resources, IPT update must have been successful
-      TYPE type = getRegistryExceptionType(resp.getStatusCode());
-      throw new RegistryException(type, "Update IPT registration failed: " + resp.getStatusLine());
-    }
-
-    List<Resource> resources = resourceManager.list(PublicationStatus.REGISTERED);
-    if (!resources.isEmpty()) {
-      log.info("Next, update " + resources.size() + " resource registrations...");
-      for (Resource resource : resources) {
-        try {
-          updateResource(resource, ipt.getKey().toString());
-        } catch (IllegalArgumentException e) {
-          log.error(e.getMessage());
-        }
+      if (HttpUtil.success(resp)) {
+        log.info("IPT registration update was successful");
+      } else {
+        String msg = "Bad registry response";
+        log.error(msg);
+        throw new RegistryException(TYPE.BAD_RESPONSE, msg);
       }
-      log.info("Resource registrations updated successfully!");
+    } catch (Exception e) {
+      String msg = "Bad registry response: " + e.getMessage();
+      log.error(msg, e);
+      throw new RegistryException(TYPE.BAD_RESPONSE, "Bad registry response");
     }
   }
 
   public void updateResource(Resource resource, String iptKey) throws RegistryException, IllegalArgumentException {
-    if (!resource.isRegistered() || resource.getKey() == null) {
-      throw new IllegalArgumentException(
-        "Update resource registration failed: resource [shortname=" + resource.getShortname() + "] is not registered");
+    if (!resource.isRegistered()) {
+      throw new IllegalArgumentException("Resource is not registered");
     }
 
-    log.info("Update resource registration... [key=" + resource.getKey().toString() + "]");
-    // populate params for ws call to update registered resource
+    // registering IPT resource
+    if (!resource.isPublished()) {
+      log.warn("Updating registered resource although resource is not published yet");
+    }
+
+    log.debug("Last published: " + resource.getLastPublished());
     List<NameValuePair> data = buildRegistryParameters(resource);
+
     // ensure IPT serves relationship always gets created/updated
     data.add(new BasicNameValuePair("iptKey", StringUtils.trimToEmpty(iptKey)));
 
-    Response resp;
     try {
-      resp = http.post(getIptUpdateResourceUri(resource.getKey().toString()), null, null,
+      Response resp = http.post(getIptUpdateResourceUri(resource.getKey().toString()), null, null,
         orgCredentials(resource.getOrganisation()), new UrlEncodedFormEntity(data, Charset.forName("UTF-8")));
-    } catch (URISyntaxException e) {
-      throw new RegistryException(TYPE.BAD_REQUEST, "Update resource registration failed: request URI invalid", e);
-    } catch (IOException e) {
-      throw new RegistryException(TYPE.IO_ERROR, "Update resource registration failed: I/O exception occurred", e);
+      if (HttpUtil.success(resp)) {
+        log.debug("Resource's registration info has been updated");
+      } else {
+        throw new RegistryException(TYPE.BAD_RESPONSE, "Registration update failed");
+      }
+    } catch (Exception e) {
+      String msg = "Bad registry response: " + e.getMessage();
+      log.error(msg, e);
+      throw new RegistryException(TYPE.BAD_RESPONSE, msg);
     }
-
-    if (HttpUtil.success(resp)) {
-      log.info("Update resource registration was successful! [key=" + resource.getKey().toString() + "]");
-        // to avoid repetition, alert user here that update was successful
-        baseAction.addActionMessage(
-          baseAction.getText("manage.overview.resource.update.registration", new String[] {resource.getTitle()}));
-    } else {
-      TYPE type = getRegistryExceptionType(resp.getStatusCode());
-      throw new RegistryException(type, "Update resource registration failed [shortname=" + resource.getShortname() + ", key=" + resource.getKey().toString() + "]: " + resp.getStatusLine());
-    }
-  }
-
-  /**
-   * Determine the type of RegistryException based on the error response code. In this context, error response codes
-   * include all response codes higher than 300.
-   *
-   * @param code response code from GBIF Registry web service response
-   *
-   * @return RegistryException type based on response code
-   */
-  @VisibleForTesting
-  protected TYPE getRegistryExceptionType(int code) {
-    Preconditions.checkArgument(code > 300); // never called on successful codes include OK (200) and CREATED (201)
-    TYPE type;
-    switch (code) {
-      case 400:
-        type = TYPE.BAD_REQUEST;
-        break;
-      case 401:
-        type = TYPE.NOT_AUTHORISED;
-        break;
-      default:
-        type = TYPE.BAD_RESPONSE;
-    }
-    return type;
   }
 
   public boolean validateOrganisation(String organisationKey, String password) {
@@ -810,33 +707,5 @@ public class RegistryManagerImpl extends BaseManager implements RegistryManager 
         e);
     }
     return false;
-  }
-
-  /**
-   * @return DOI citation identifier of last published version or null if no DOI citation identifier was assigned
-   */
-  @VisibleForTesting
-  protected DOI getLastPublishedVersionExistingDoi(Resource resource) {
-    VersionHistory lastPublishedVersion = resource.getLastPublishedVersion();
-    if (lastPublishedVersion != null) {
-      BigDecimal version = new BigDecimal(lastPublishedVersion.getVersion());
-      File emlFile = cfg.getDataDir().resourceEmlFile(resource.getShortname(), version);
-      if (emlFile.exists()) {
-        try {
-          log.debug("Loading EML from file: " + emlFile.getAbsolutePath());
-          InputStream in = new FileInputStream(emlFile);
-          Eml eml = EmlFactory.build(in);
-          if (eml.getCitation() != null && !Strings.isNullOrEmpty(eml.getCitation().getIdentifier())) {
-            String identifier = StringUtils.trimToNull(eml.getCitation().getIdentifier());
-            if (DOI.isParsable(identifier)) {
-              return new DOI(identifier);
-            }
-          }
-        } catch (Exception e) {
-          log.error("Failed to check last published version citation identifier: " + e.getMessage(), e);
-        }
-      }
-    }
-    return null;
   }
 }

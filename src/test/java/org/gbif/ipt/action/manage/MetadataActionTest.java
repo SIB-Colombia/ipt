@@ -1,10 +1,6 @@
 package org.gbif.ipt.action.manage;
 
-import org.gbif.api.model.common.DOI;
 import org.gbif.ipt.config.AppConfig;
-import org.gbif.ipt.config.ConfigWarnings;
-import org.gbif.ipt.model.Resource;
-import org.gbif.ipt.model.voc.IdentifierStatus;
 import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.admin.VocabulariesManager;
 import org.gbif.ipt.service.manage.ResourceManager;
@@ -18,8 +14,6 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
 public class MetadataActionTest {
@@ -32,7 +26,7 @@ public class MetadataActionTest {
 
     // initiate action
     action = new MetadataAction(mock(SimpleTextProvider.class), mock(AppConfig.class), mock(RegistrationManager.class),
-      mock(ResourceManager.class), mock(VocabulariesManager.class), mock(ConfigWarnings.class));
+      mock(ResourceManager.class), mock(VocabulariesManager.class));
 
     // mock creation of datasetSubtypes Map, with 2 occurrence subtypes, and 6 checklist subtypes
     datasetSubtypes = new LinkedHashMap<String, String>();
@@ -68,63 +62,5 @@ public class MetadataActionTest {
   public void testGetChecklistSubtypesMap() {
     action.groupDatasetSubtypes();
     assertEquals(7, action.getChecklistSubtypesMap().size());
-  }
-
-  @Test
-  public void testHasDoiReservedOrAssigned() {
-    Resource resource = new Resource();
-    resource.setDoi(new DOI("doi:10.1594/KHU654"));
-
-    resource.setIdentifierStatus(IdentifierStatus.UNRESERVED);
-    assertFalse(action.hasDoiReservedOrAssigned(resource));
-
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC);
-    assertTrue(action.hasDoiReservedOrAssigned(resource));
-
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC_PENDING_PUBLICATION);
-    assertTrue(action.hasDoiReservedOrAssigned(resource));
-
-    resource.setIdentifierStatus(IdentifierStatus.UNAVAILABLE);
-    assertTrue(action.hasDoiReservedOrAssigned(resource));
-  }
-
-  @Test
-  public void testLicensesProperties() {
-    assertEquals(6, MetadataAction.licenseProperties().size());
-  }
-
-  @Test
-  public void testLoadLicensesMaps() {
-    MetadataAction.loadLicenseMaps("Select a license");
-    assertEquals(4, action.getLicenses().size()); // includes "select a license"
-    assertEquals("Select a license", action.getLicenses().get(""));
-    assertEquals(3, action.getLicenseTexts().size());
-  }
-
-  @Test
-  public void testDirectoriesProperties() {
-    assertEquals(4, MetadataAction.directoriesProperties().size());
-  }
-
-  @Test
-  public void testLoadDirectoriesMap() {
-    MetadataAction.loadDirectories("Select a directory");
-    assertEquals(5, action.getUserIdDirectories().size()); // includes "select a license"
-    assertEquals("Select a directory", action.getUserIdDirectories().get(""));
-  }
-
-  @Test
-  public void testRemoveNewlineCharacters() {
-    String withNewline = "Copyright Creative Commons Attribution-Share Alike License © 2011. \n"
-                         + "http://creativecommons.org/licenses/by-sa/3.0/";
-    assertEquals("Copyright Creative Commons Attribution-Share Alike License © 2011.  http://creativecommons.org/licenses/by-sa/3.0/", action.removeNewlineCharacters(withNewline));
-
-    withNewline = "Copyright Creative Commons Attribution-Share Alike License © 2011. \r\n"
-                         + "http://creativecommons.org/licenses/by-sa/3.0/";
-    assertEquals("Copyright Creative Commons Attribution-Share Alike License © 2011.  http://creativecommons.org/licenses/by-sa/3.0/", action.removeNewlineCharacters(withNewline));
-
-    withNewline = "Copyright Creative Commons Attribution-Share Alike License © 2011. \r"
-                  + "http://creativecommons.org/licenses/by-sa/3.0/";
-    assertEquals("Copyright Creative Commons Attribution-Share Alike License © 2011.  http://creativecommons.org/licenses/by-sa/3.0/", action.removeNewlineCharacters(withNewline));
   }
 }

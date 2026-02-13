@@ -28,7 +28,6 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -59,7 +58,6 @@ public class MappingActionTest {
     // mappingCoreId = OccurrenceID
     PropertyMapping mappingCoreid = new PropertyMapping();
     mappingCoreid.setTerm(DwcTerm.occurrenceID);
-    mappingCoreid.setIndex(3);
 
     // an ExtensionMapping to Extension Darwin Core Occurrence Core
     ExtensionMapping mapping = new ExtensionMapping();
@@ -94,16 +92,15 @@ public class MappingActionTest {
     List<PropertyMapping> fields = new ArrayList<PropertyMapping>();
     PropertyMapping identificationId = new PropertyMapping();
     identificationId.setTerm(DwcTerm.identificationID);
-    identificationId.setIndex(0);
     fields.add(identificationId);
     PropertyMapping identificationQualifier = new PropertyMapping();
     identificationQualifier.setTerm(DwcTerm.identificationQualifier);
-    identificationQualifier.setIndex(1);
     fields.add(identificationQualifier);
 
     // mock action
     action = new MappingAction(mock(SimpleTextProvider.class), mock(AppConfig.class), mock(RegistrationManager.class),
-      mockResourceManager, mockExtensionManager, mock(SourceManager.class), mock(VocabulariesManager.class));
+      mockResourceManager, mockExtensionManager, mock(SourceManager.class),
+      mock(VocabulariesManager.class));
 
     action.setColumns(columns);
     action.setMappingCoreid(mappingCoreid);
@@ -144,6 +141,16 @@ public class MappingActionTest {
   }
 
   @Test
+  public void testupdateResourceCoreType() {
+    // to begin with, show the resource's core type isn't null
+    assertNotNull(action.getResource().getCoreType());
+    // simulate delete core type mapping being deleted
+    action.updateResourceCoreType(action.getMapping(), 0);
+    // assert the resource's core type has been reset
+    assertNull(action.getResource().getCoreType());
+  }
+
+  @Test
   public void testSave() throws IOException {
     // prepare id, mid parameters
     action.prepare();
@@ -153,18 +160,5 @@ public class MappingActionTest {
     action.save();
     // assert the resource's core type remains as Occurrence Core Type
     assertEquals(Resource.CoreRowType.OCCURRENCE.toString(), StringUtils.capitalize(action.getResource().getCoreType()));
-  }
-
-  @Test
-  public void testGetNonMappedColumns() {
-    List<String> nonMapped = action.getNonMappedColumns();
-    assertEquals(1, nonMapped.size());
-    assertEquals("unknown", nonMapped.get(0));
-  }
-
-  @Test
-  public void testIsCoreMapping() {
-    action.prepare();
-    assertTrue(action.isCoreMapping());
   }
 }

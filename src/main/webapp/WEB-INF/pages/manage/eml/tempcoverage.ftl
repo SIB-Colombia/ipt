@@ -20,19 +20,28 @@
 				count = new Number(0);
 			}
 		}
+
+		<#if eml.temporalCoverages??>
+			$( "#tempTypes-0").hide();
+			$("label[for='tempTypes-0']").hide();
+		</#if>
 		
 		$("#plus").click(function(event) {
 			event.preventDefault();
 			var idNewForm = "temporal-"+count;
 			var newForm = $("#temporal-99999").clone().attr("id", idNewForm).css('display', '');
 			// Add the fields depending of the actual value in the select
-			var typeSubForm = $("#tempTypes").prop("value");
+			var typeSubForm = $("#tempTypes").attr("value");			
 			//Adding the 'sub-form' to the new form.
 			addTypeForm(newForm, typeSubForm, true);			
 			$("#temporals").append(newForm);
 			newForm.hide();		
 			//Updating the componetsof the new 'sub-form'.
 			updateFields(idNewForm, count);
+			// hack for IE (help icons dissapear)
+			if($.browser.msie) {		
+				$("#temporal-"+count).css('zoom', 1);
+			}
 			$("#temporal-"+count).slideDown("slow").css('zoom', 1);
 			
 			count++;
@@ -76,7 +85,7 @@
 			// Select ==> tempTypes
 			$("#"+idNewForm+" [id^='tempTypes']").attr("id", "tempTypes-"+index).attr("name", function() {return $(this).attr("id");});			
 			// Update the fields depending of the actual value in the select
-			var typeSubForm = $("#"+idNewForm+" #tempTypes-"+index).prop("value");
+			var typeSubForm = $("#"+idNewForm+" #tempTypes-"+index).attr("value");			
 			// Registering the event for the new selects.
 			$("#"+idNewForm+" #tempTypes-"+count).change(
 				function() {		
@@ -113,7 +122,7 @@
 		});
 		
 		function changeForm(select) {
-			var selection = select.prop("value");
+			var selection = select.attr("value");
 			var index = select.attr("id").split("-")[1];				
 			$("#temporal-"+index+" .typeForm").fadeOut(function() {
 				$(this).remove();				
@@ -157,32 +166,44 @@
 <h1><span class="superscript"><@s.text name='manage.overview.title.label'/></span>
     <a href="resource.do?r=${resource.shortname}" title="${resource.title!resource.shortname}">${resource.title!resource.shortname}</a>
 </h1>
-<div class="grid_17 suffix_1">
-<h2 class="subTitle"><@s.text name='manage.metadata.tempcoverage.title'/></h2>
+<div class="">
+
 <form class="topForm" action="metadata-${section}.do" method="post">
+	<h2 class="subTitle"><@s.text name='manage.metadata.tempcoverage.title'/></h2>
     <p><@s.text name='manage.metadata.tempcoverage.intro'/></p>
 	<div id="temporals">
 		<!-- Adding the temporal coverages that already exists on the file -->
 		<#assign next_agent_index=0 />
 		<#list eml.temporalCoverages as temporalCoverage>
 			<div id="temporal-${temporalCoverage_index}" class="tempo clearfix" >
+				<!--
 				<div class="right">
 					<a id="removeLink-${temporalCoverage_index}" class="removeLink" href="">[ <@s.text name='manage.metadata.removethis'/> <@s.text name='manage.metadata.tempcoverage.item'/> ]</a>
 				</div>
-			<@select i18nkey="eml.temporalCoverages.type"  name="tempTypes-${temporalCoverage_index}" options=tempTypes value="${temporalCoverage.type}" />
+				-->
+			<@select i18nkey="eml.temporalCoverages.type"  name="tempTypes-${temporalCoverage_index}" options=tempTypes value="DATE_RANGE" />
 			<!-- Adding new subform -->
+			<div id="date-${temporalCoverage_index}" class="typeForm" >
+					<div class="halfcolumn">
+						<@input date=true i18nkey="eml.temporalCoverages.startDate" name="eml.temporalCoverages[${temporalCoverage_index}].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
+					</div>
+					<div class="halfcolumn">
+						<@input date=true i18nkey="eml.temporalCoverages.endDate" name="eml.temporalCoverages[${temporalCoverage_index}].endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
+					</div>
+			</div>
+			<!--
 			<#if "${temporalCoverage.type}" == "DATE_RANGE" >
 				<div id="date-${temporalCoverage_index}" class="typeForm" >
 					<div class="halfcolumn">
-						<@input date=true i18nkey="eml.temporalCoverages.startDate" name="eml.temporalCoverages[${temporalCoverage_index}].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"}/>
+						<@input date=true i18nkey="eml.temporalCoverages.startDate" name="eml.temporalCoverages[${temporalCoverage_index}].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
 					</div>
 					<div class="halfcolumn">
-						<@input date=true i18nkey="eml.temporalCoverages.endDate" name="eml.temporalCoverages[${temporalCoverage_index}].endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"}/>
+						<@input date=true i18nkey="eml.temporalCoverages.endDate" name="eml.temporalCoverages[${temporalCoverage_index}].endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
 					</div>
 			<#elseif "${temporalCoverage.type}" == "SINGLE_DATE" >
 				<div id="single-${temporalCoverage_index}" class="typeForm" >
 					<div class="halfcolumn">
-						<@input date=true i18nkey="eml.temporalCoverages.singleDate" name="eml.temporalCoverages[${temporalCoverage_index}].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"}/>
+						<@input date=true i18nkey="eml.temporalCoverages.singleDate" name="eml.temporalCoverages[${temporalCoverage_index}].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
 					</div>
 			<#elseif "${temporalCoverage.type}" == "FORMATION_PERIOD" >
 				<div id="formation-${temporalCoverage_index}" class="typeForm" >
@@ -195,13 +216,32 @@
 						<@input i18nkey="eml.temporalCoverages.livingTimePeriod" name="eml.temporalCoverages[${temporalCoverage_index}].livingTimePeriod" help="i18n" />
 					</div>
 			</#if>
+			-->
 				</div>
 			<div class="clearfix"></div>
 			</div>
 		</#list>
+
+		<#assign numt=eml.temporalCoverages?size>
+
+		<#if numt==0>
+		<div id="temporal-0" class="tempo clearfix" >
+			<div>
+				<@select i18nkey="eml.temporalCoverages.type"  name="tempTypes-0" options=tempTypes value="DATE_RANGE" />
+			</div>
+			<div id="date-0" class="typeForm" >
+				<div class="halfcolumn">
+					<@input date=true i18nkey="eml.temporalCoverages.startDate" name="eml.temporalCoverages[0].startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
+				</div>
+				<div class="halfcolumn">
+					<@input date=true i18nkey="eml.temporalCoverages.endDate" name="eml.temporalCoverages[0].endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
+				</div>
+			</div>
+		</div>
+		</#if>
 	</div>	
 	<!-- The add link and the buttons should be first. The next div is hidden. -->
-	<div class="addNew"><a id="plus" href="" ><@s.text name='manage.metadata.addnew' /> <@s.text name='manage.metadata.tempcoverage.item' /></a></div>
+	<!--<div class="addNew"><a id="plus" href="" ><@s.text name='manage.metadata. addnew' /> <@s.text name='manage.metadata.tempcoverage.item' /></a></div> -->
 	<div class="buttons">
 		<@s.submit cssClass="button" name="save" key="button.save"/>
 		<@s.submit cssClass="button" name="cancel" key="button.cancel"/>
@@ -222,17 +262,17 @@
 <!-- DATE RANGE -->
 <div id="date-99999" class="typeForm" style="display:none">
 	<div class="halfcolumn">
-		<@input date=true i18nkey="eml.temporalCoverages.startDate" name="startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"}/>
+		<@input date=true i18nkey="eml.temporalCoverages.startDate" name="startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
 	</div>
 	<div class="halfcolumn">
-		<@input date=true i18nkey="eml.temporalCoverages.endDate" name="endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"}/>
+		<@input date=true i18nkey="eml.temporalCoverages.endDate" name="endDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"}/>
 	</div>		  
 </div>
 
 <!-- SINGLE DATE -->
 <div id="single-99999" class="typeForm" style="display:none">
 	<div class="halfcolumn">
-		<@input date=true i18nkey="eml.temporalCoverages.singleDate" name="startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD"} />
+		<@input date=true i18nkey="eml.temporalCoverages.singleDate" name="startDate" help="i18n" helpOptions={"YYYY-MM-DD":"YYYY-MM-DD",  "MM/DD/YYYY":"MM/DD/YYYY"} />
 	</div>
 </div>
 

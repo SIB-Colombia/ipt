@@ -1,6 +1,5 @@
 package org.gbif.ipt.service.admin;
 
-import org.gbif.doi.service.DoiService;
 import org.gbif.ipt.model.Ipt;
 import org.gbif.ipt.model.Organisation;
 import org.gbif.ipt.service.AlreadyExistingException;
@@ -23,8 +22,7 @@ public interface RegistrationManager {
   /**
    * Associate a new organisation to this IPT installation, but doesnt persist the change.
    */
-  Organisation addAssociatedOrganisation(Organisation organisation) throws AlreadyExistingException,
-    InvalidConfigException;
+  Organisation addAssociatedOrganisation(Organisation organisation) throws AlreadyExistingException;
 
   /**
    * Register the IPT against an existing organisation.
@@ -50,25 +48,14 @@ public interface RegistrationManager {
   Organisation delete(String key) throws DeletionNotAllowedException;
 
   /**
-   * Returns a single organisation associated to the key, from list of organisations loaded into memory.
-   *
-   * @param key of organisation to be returned
+   * Returns a single organisation associated to the key.
    */
   Organisation get(String key);
 
   /**
-   * Returns a single organisation associated to this UUID, from list of organisations loaded into memory.
-   *
-   * @param key of organisation to be returned
+   * Returns a single organisation associated to this UUID.
    */
   Organisation get(UUID key);
-
-  /**
-   * Returns a single organisation associated to the key, from disk.
-   *
-   * @param key of organisation to be returned
-   */
-  Organisation getFromDisk(String key);
 
   /**
    * Returns the hosting organisation of this IPT.
@@ -91,22 +78,6 @@ public interface RegistrationManager {
    * Returns list of all associated organisations.
    */
   List<Organisation> listAll();
-
-  /**
-   * @return organisation associated to the IPT that has a DOI agency account that has been activated, null if none
-   * found
-   */
-  Organisation findPrimaryDoiAgencyAccount();
-
-  /**
-   * Construct and return the appropriate DOI service depending on the type of DOI agency account that has been
-   * activated in the IPT (DataCite or EZID only).
-   *
-   * @return the DataCite or EZID service capable of reserving, minting, deleting DOIs
-   *
-   * @throws InvalidConfigException if the DOI agency account has been badly configured
-   */
-  DoiService getDoiService() throws InvalidConfigException;
 
   /**
    * Loads all user associated organisations from file into the manager.

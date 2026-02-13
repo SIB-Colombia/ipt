@@ -18,7 +18,7 @@ import org.gbif.ipt.model.User;
 
 public class UserValidator extends BaseValidator {
 
-  public boolean validate(BaseAction action, User user) {
+  public boolean validate(BaseAction action, User user, boolean newuser) {
     boolean valid = true;
     if (user != null) {
       if (exists(user.getEmail())) {
@@ -38,9 +38,23 @@ public class UserValidator extends BaseValidator {
         valid = false;
         action.addFieldError("user.lastname", action.getText("validation.lastname.required"));
       }
-      if (!exists(user.getPassword(), 4)) {
-        valid = false;
-        action.addFieldError("user.password", action.getText("validation.password.required"));
+      //New validatiosn CR-SiB
+      if (!exists(user.getIdentification(), 1)) {
+          valid = false;
+          action.addFieldError("user.identification", action.getText("validation.identification.required"));
+      }
+      
+      /*
+      if (!exists(user.getInstitution(), 1)) {
+          valid = false;
+          action.addFieldError("user.institution", action.getText("validation.identification.required"));
+      }
+      */
+      if(newuser){
+    	  if (!exists(user.getPassword(), 4)) {
+    		  valid = false;
+    		  action.addFieldError("user.password", action.getText("validation.password.required"));
+    	  }
       }
     }
     return valid;

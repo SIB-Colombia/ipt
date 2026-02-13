@@ -49,12 +49,6 @@ public class RegistrationAction extends POSTAction {
       List<Organisation> tempOrganisations;
       tempOrganisations = registryManager.getOrganisations();
       organisations.clear();
-
-      // empty <option></option> needed by Select2 jquery library, to be able to display placeholder "Select an org.."
-      Organisation o = new Organisation();
-      o.setName("");
-      organisations.add(o);
-
       organisations.addAll(tempOrganisations);
       LOG.debug("organisations returned: " + organisations.size());
     }
@@ -96,6 +90,13 @@ public class RegistrationAction extends POSTAction {
   }
 
   /**
+   * @return the registered
+   */
+  public boolean getIsRegistered() {
+    return registrationManager.getHostingOrganisation() != null;
+  }
+
+  /**
    * @return the organisation
    */
   public Organisation getOrganisation() {
@@ -108,6 +109,10 @@ public class RegistrationAction extends POSTAction {
   public List<Organisation> getOrganisations() {
     organisations.addAll(orgSession.organisations);
     return organisations;
+  }
+
+  public Ipt getRegisteredIpt() {
+    return registrationManager.getIpt();
   }
 
   public String getRegistryURL() {
@@ -123,9 +128,10 @@ public class RegistrationAction extends POSTAction {
 
   @Override
   public void prepare() {
+    // load hosting organization - call superclass' prepare()
     super.prepare();
     // will not be session scoping the list of organisations from the registry as this is basically a 1 time step
-    if (getRegisteredIpt() == null && !orgSession.isLoaded()) {
+    if (!getIsRegistered() && !orgSession.isLoaded()) {
       try {
         orgSession.load();
       } catch (RegistryException e) {
@@ -145,7 +151,7 @@ public class RegistrationAction extends POSTAction {
 
   @Override
   public String save() {
-    if (getRegisteredIpt() == null) {
+    if (registrationManager.getHostingOrganisation() == null) {
       try {
         // register against the Registry
         registryManager.registerIPT(ipt, organisation);
@@ -158,8 +164,9 @@ public class RegistrationAction extends POSTAction {
         addActionMessage(getText("admin.registration.success"));
         return SUCCESS;
       } catch (RegistryException re) {
-        // add error message explaining why the Registry error occurred
+        // log as specific error message as possible about why the Registry error occurred
         String msg = RegistryException.logRegistryException(re.getType(), this);
+        // add error message about Registry error
         addActionError(msg);
         LOG.error(msg);
 
@@ -209,13 +216,14 @@ public class RegistrationAction extends POSTAction {
       registrationManager.save();
       addActionMessage(getText("admin.registration.success.update"));
     } catch (RegistryException e) {
-      // add error message explaining why the Registry error occurred
+      // log as specific error message as possible about why the Registry error occurred
       String msg = RegistryException.logRegistryException(e.getType(), this);
+      // add error message about Registry error
       addActionError(msg);
       LOG.error(msg);
 
-      // add error message that explains the root cause of the Registry error
-      msg = getText("admin.registration.failed.update", new String[]{e.getMessage()});
+      // add error message that explains the consequence of the Registry error
+      msg = getText("admin.registration.failed.update");
       addActionError(msg);
       LOG.error(msg);
       return INPUT;
@@ -230,7 +238,7 @@ public class RegistrationAction extends POSTAction {
   @Override
   public void validate() {
     if (isHttpPost()) {
-      if (getRegisteredIpt() != null) {
+      if (getIsRegistered()) {
         iptValidation.validateUpdate(this, getRegisteredIpt());
       } else {
         iptValidation.validate(this, ipt);

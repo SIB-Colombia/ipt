@@ -66,10 +66,6 @@ public class UserAccountsAction extends POSTAction {
           addActionError(getText("admin.user.deleted.lastadmin"));
         } else if (Reason.LAST_RESOURCE_MANAGER == e.getReason()) {
           addActionError(getText("admin.user.deleted.lastmanager", new String[] {e.getMessage()}));
-        } else if (Reason.IS_RESOURCE_CREATOR == e.getReason()) {
-          // TODO i18n
-          addActionError("The User cannot be deleted as it is the creator for the following resources: " + e.getMessage()
-                         + " Consider downgrading the User's role, as an alternative action.");
         } else {
           addActionError(getText("admin.user.deleted.error"));
         }
@@ -193,8 +189,7 @@ public class UserAccountsAction extends POSTAction {
   public void validateHttpPostOnly() {
     // only validate on form submit ignoring list views
     // && users == null
-    validator.validate(this, user);
-    // check 2nd password
+	validator.validate(this, user, newUser);
     if (newUser && StringUtils.trimToNull(user.getPassword()) != null && !user.getPassword().equals(password2)) {
       addFieldError("password2", getText("validation.password2.wrong"));
       password2 = null;

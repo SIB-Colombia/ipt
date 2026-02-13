@@ -13,10 +13,8 @@
 
 package org.gbif.ipt.service.manage.impl;
 
-import org.gbif.api.model.common.DOI;
-import org.gbif.dwca.io.Archive;
-import org.gbif.dwca.io.ArchiveFactory;
-import org.gbif.dwca.io.UnsupportedArchiveException;
+import org.gbif.dwc.text.Archive;
+import org.gbif.dwc.text.UnsupportedArchiveException;
 import org.gbif.ipt.action.BaseAction;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.Constants;
@@ -30,13 +28,11 @@ import org.gbif.ipt.model.Extension;
 import org.gbif.ipt.model.ExtensionMapping;
 import org.gbif.ipt.model.Ipt;
 import org.gbif.ipt.model.Organisation;
-import org.gbif.ipt.model.PropertyMapping;
 import org.gbif.ipt.model.Resource;
 import org.gbif.ipt.model.SqlSource;
 import org.gbif.ipt.model.TextFileSource;
 import org.gbif.ipt.model.User;
 import org.gbif.ipt.model.User.Role;
-import org.gbif.ipt.model.VersionHistory;
 import org.gbif.ipt.model.converter.ConceptTermConverter;
 import org.gbif.ipt.model.converter.ExtensionRowTypeConverter;
 import org.gbif.ipt.model.converter.JdbcInfoConverter;
@@ -45,8 +41,6 @@ import org.gbif.ipt.model.converter.PasswordConverter;
 import org.gbif.ipt.model.converter.UserEmailConverter;
 import org.gbif.ipt.model.factory.ExtensionFactory;
 import org.gbif.ipt.model.factory.ThesaurusHandlingRule;
-import org.gbif.ipt.model.voc.DOIRegistrationAgency;
-import org.gbif.ipt.model.voc.IdentifierStatus;
 import org.gbif.ipt.model.voc.PublicationMode;
 import org.gbif.ipt.model.voc.PublicationStatus;
 import org.gbif.ipt.service.AlreadyExistingException;
@@ -63,10 +57,9 @@ import org.gbif.ipt.service.manage.ResourceManager;
 import org.gbif.ipt.service.manage.SourceManager;
 import org.gbif.ipt.service.registry.RegistryManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
+import org.gbif.ipt.task.Eml2Pdf;
 import org.gbif.ipt.task.Eml2Rtf;
 import org.gbif.ipt.task.GenerateDwcaFactory;
-import org.gbif.ipt.utils.DOIUtils;
-import org.gbif.ipt.utils.ResourceUtils;
 import org.gbif.metadata.eml.Eml;
 import org.gbif.utils.file.CompressionUtil;
 import org.gbif.utils.file.FileUtils;
@@ -74,16 +67,12 @@ import org.gbif.utils.file.FileUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Future;
 import javax.xml.parsers.ParserConfigurationException;
@@ -91,7 +80,7 @@ import javax.xml.parsers.SAXParserFactory;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ListMultimap;
-import com.google.common.collect.Lists;
+import com.google.common.io.Files;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.servlet.ServletModule;
@@ -100,6 +89,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.http.impl.client.DefaultHttpClient;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Matchers;
 import org.xml.sax.SAXException;
 
 import static org.junit.Assert.assertEquals;
@@ -110,6 +100,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyBoolean;
+import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.mock;
@@ -129,6 +120,7 @@ public class ResourceManagerImplTest {
   private GenerateDwcaFactory mockDwcaFactory = mock(GenerateDwcaFactory.class);
   private PasswordConverter mockPasswordConverter = mock(PasswordConverter.class);
   private Eml2Rtf mockEml2Rtf = mock(Eml2Rtf.class);
+  private Eml2Pdf mockEml2Pdf = mock(Eml2Pdf.class);
   private VocabulariesManager mockVocabulariesManager = mock(VocabulariesManager.class);
   private SimpleTextProvider mockSimpleTextProvider = mock(SimpleTextProvider.class);
 
@@ -168,6 +160,13 @@ public class ResourceManagerImplTest {
     File tmpDataDir = FileUtils.createTempDir();
     when(mockedDataDir.tmpDir()).thenReturn(tmpDataDir);
 
+    // mock retrieval of sample resource version count file, for version 3 of resource
+    File countFile = FileUtils.getClasspathFile("resources/res1/.recordspublished-3");
+    // want to return copy of test resource file since its contents gets overwritten
+    File tmpCountFile = File.createTempFile(".recordspublished-3", "");
+    Files.copy(countFile, tmpCountFile);
+    when(mockedDataDir.resourceCountFile(eq(RESOURCE_SHORTNAME), eq(3))).thenReturn(tmpCountFile);
+
     organisation = new Organisation();
     organisation.setKey("f9b67ad0-9c9b-11d9-b9db-b8a03c50a862");
     organisation.setName("Academy of Natural Sciences");
@@ -191,13 +190,10 @@ public class ResourceManagerImplTest {
     datasetSubtypes.put(DATASET_SUBTYPE_SPECIMEN_IDENTIFIER, "Specimen");
     datasetSubtypes.put("observation", "Observation");
     // mock getting the vocabulary
-    when(mockVocabulariesManager.getI18nVocab(anyString(), anyString(), anyBoolean())).thenReturn(datasetSubtypes);
+    when(mockVocabulariesManager.getI18nVocab(anyString(),anyString(), anyBoolean())).thenReturn(datasetSubtypes);
 
     // mock the cfg
     when(mockAppConfig.getBaseUrl()).thenReturn("http://localhost:7001/ipt");
-    // mock resource link used as EML GUID
-    when(mockAppConfig.getResourceGuid("bees")).thenReturn("http://localhost:7001/ipt/resource?id=bees");
-    when(mockAppConfig.getResourceGuid("res2")).thenReturn("http://localhost:7001/ipt/resource?id=res2");
 
     // construct ExtensionFactory using injected parameters
     Injector injector = Guice.createInjector(new ServletModule(), new Struts2GuicePluginModule(), new IPTModule());
@@ -212,33 +208,23 @@ public class ResourceManagerImplTest {
     // construct occurrence core Extension
     InputStream occurrenceCoreIs = ResourceManagerImplTest.class.getResourceAsStream("/extensions/dwc_occurrence.xml");
     Extension occurrenceCore = extensionFactory.build(occurrenceCoreIs);
-
-    // construct occurrence core Extension
-    InputStream eventCoreIs = ResourceManagerImplTest.class.getResourceAsStream("/extensions/dwc_event_2015-04-24.xml");
-    Extension eventCore = extensionFactory.build(eventCoreIs);
-
     ExtensionManager extensionManager = mock(ExtensionManager.class);
 
-    // mock ExtensionManager returning different Extensions
+    // mock ExtensionManager returning occurrence core Extension
     when(extensionManager.get("http://rs.tdwg.org/dwc/terms/Occurrence")).thenReturn(occurrenceCore);
-    when(extensionManager.get("http://rs.tdwg.org/dwc/terms/Event")).thenReturn(eventCore);
-    when(extensionManager.get("http://rs.tdwg.org/dwc/xsd/simpledarwincore/SimpleDarwinRecord"))
-      .thenReturn(occurrenceCore);
+    when(extensionManager.get("http://rs.tdwg.org/dwc/xsd/simpledarwincore/SimpleDarwinRecord")).thenReturn(occurrenceCore);
 
     ExtensionRowTypeConverter extensionRowTypeConverter = new ExtensionRowTypeConverter(extensionManager);
     ConceptTermConverter conceptTermConverter = new ConceptTermConverter(extensionRowTypeConverter);
 
-    // mock finding dwca.zip file that does not exist
-    when(mockedDataDir.resourceDwcaFile(anyString())).thenReturn(new File("dwca.zip"));
-
     return new ResourceManagerImpl(mockAppConfig, mockedDataDir, mockEmailConverter, mockOrganisationKeyConverter,
-      extensionRowTypeConverter, jdbcConverter, mockSourceManager, extensionManager, mockRegistryManager,
-      conceptTermConverter, mockDwcaFactory, passwordConverter, mockEml2Rtf, mockVocabulariesManager,
-      mockSimpleTextProvider, mockRegistrationManager);
+        extensionRowTypeConverter, jdbcConverter, mockSourceManager, extensionManager,
+        mockRegistryManager, conceptTermConverter, mockDwcaFactory, passwordConverter, mockEml2Pdf,
+        mockVocabulariesManager, mockSimpleTextProvider, mockRegistrationManager);
   }
 
   /**
-   * test resource creation from zipped resource folder.
+   * test resource creation from zipped file.
    */
   @Test
   public void testCreateFromZippedFile()
@@ -252,7 +238,7 @@ public class ResourceManagerImplTest {
     // retrieve sample zipped resource folder
     File emlXML = FileUtils.getClasspathFile("resources/res1/eml.xml");
     // mock finding eml.xml file
-    when(mockedDataDir.resourceEmlFile(anyString(), any(BigDecimal.class))).thenReturn(emlXML);
+    when(mockedDataDir.resourceEmlFile(anyString(), anyInt())).thenReturn(emlXML);
 
     // create instance of manager
     ResourceManager resourceManager = getResourceManagerImpl();
@@ -278,6 +264,7 @@ public class ResourceManagerImplTest {
     assertTrue(mockedDataDir.resourceFile("res1", ResourceManagerImpl.PERSISTENCE_FILE).exists());
 
     // properties that get preserved
+    assertEquals(3, res.getEmlVersion());
     // there is 1 source file
     assertEquals(1, res.getSources().size());
     assertEquals("occurrence", res.getSources().get(0).getName());
@@ -293,7 +280,7 @@ public class ResourceManagerImplTest {
     assertEquals(0, res.getMappings().get(0).getIdColumn().intValue());
 
     // properties that get reset
-    assertEquals(Constants.INITIAL_RESOURCE_VERSION, res.getEmlVersion());
+
     // the resource shouldn't be registered
     assertFalse(res.isRegistered());
     // the resource shouldn't have any managers
@@ -307,29 +294,12 @@ public class ResourceManagerImplTest {
     assertEquals(PublicationStatus.PRIVATE, res.getStatus());
     // the resource should have a created date
     assertNotNull(res.getCreated());
-    // the record count is 0
+    // the num rowIterator published is 0
     assertEquals(0, res.getRecordsPublished());
-    // the DOI was reset
-    assertNull(res.getDoi());
-    assertEquals(IdentifierStatus.UNRESERVED, res.getIdentifierStatus());
-    assertNull(res.getDoiOrganisationKey());
-    // the change summary was reset
-    assertNull(res.getChangeSummary());
-    // the VersionHistory was cleared
-    assertEquals(0, res.getVersionHistory().size());
-    // the auto-publication was reset
-    assertEquals(PublicationMode.AUTO_PUBLISH_OFF, res.getPublicationMode());
-    assertNull(res.getUpdateFrequency());
-    assertNull(res.getNextPublished());
-    // the other last modified dates were also reset
-    assertNull(res.getMetadataModified());
-    assertNull(res.getMappingsModified());
-    assertNull(res.getSourcesModified());
 
     // eml properties loaded from eml.xml
     assertEquals("TEST RESOURCE", res.getEml().getTitle());
-    assertEquals("Test description", res.getEml().getDescription().get(0));
-    assertEquals(Constants.INITIAL_RESOURCE_VERSION, res.getEml().getEmlVersion());
+    assertEquals("Test description", res.getEml().getDescription());
   }
 
   /**
@@ -344,7 +314,7 @@ public class ResourceManagerImplTest {
     ResourceManager resourceManager = getResourceManagerImpl();
 
     // retrieve sample DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/occurrence2.txt.zip");
+    File dwca = FileUtils.getClasspathFile("resources/occurrence.txt.zip");
 
     // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
     File tmpDir = FileUtils.createTempDir();
@@ -378,8 +348,8 @@ public class ResourceManagerImplTest {
     // test if resource.xml was created.
     assertTrue(mockedDataDir.resourceFile(RESOURCE_SHORTNAME, ResourceManagerImpl.PERSISTENCE_FILE).exists());
 
-    assertEquals(BigDecimal.valueOf(1.0), res.getEml().getEmlVersion());
-    assertEquals(BigDecimal.valueOf(1.0), res.getEmlVersion());
+    // properties that get preserved
+    assertEquals(0, res.getEmlVersion());
 
     // note: source gets added to resource in sourceManager.add, and since we're mocking this call we can't set source
 
@@ -387,12 +357,12 @@ public class ResourceManagerImplTest {
     assertEquals(1, res.getMappings().size());
     assertEquals("singletxt", res.getMappings().get(0).getSource().getName());
     assertEquals(Constants.DWC_ROWTYPE_OCCURRENCE, res.getMappings().get(0).getExtension().getRowType());
-    assertEquals(23, res.getMappings().get(0).getFields().size());
+    assertEquals(22, res.getMappings().get(0).getFields().size());
     assertEquals(0, res.getMappings().get(0).getIdColumn().intValue());
 
     // there are no eml properties except default shortname as title since there was no eml.xml file included
     assertEquals(RESOURCE_SHORTNAME, res.getEml().getTitle());
-    assertTrue(res.getEml().getDescription().isEmpty());
+    assertEquals(null, res.getEml().getDescription());
 
     // properties that never get set on new resource creation
 
@@ -414,22 +384,6 @@ public class ResourceManagerImplTest {
   }
 
   /**
-   * test resource creation from single DwC-A zipped file, having no rowType. The rowType is determined by the
-   * identifier term (e.g. rowType dwc:Occurrence corresponds to existence of term occurrenceID).
-   */
-  @Test(expected = ImportException.class)
-  public void testCreateFromSingleZippedFileWithNoRowType()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-    // create instance of manager
-    ResourceManager resourceManager = getResourceManagerImpl();
-    // retrieve sample DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/occurrence.txt.zip");
-    // create a new resource.
-    resourceManager.create(RESOURCE_SHORTNAME, null, dwca, creator, baseAction);
-  }
-
-  /**
    * test resource creation from single DwC-A gzipped file.
    */
   @Test
@@ -441,7 +395,7 @@ public class ResourceManagerImplTest {
     ResourceManager resourceManager = getResourceManagerImpl();
 
     // retrieve sample gzip DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/occurrence2.txt.gz");
+    File dwca = FileUtils.getClasspathFile("resources/occurrence.txt.gz");
 
     // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
     File tmpDir = FileUtils.createTempDir();
@@ -481,18 +435,18 @@ public class ResourceManagerImplTest {
     assertEquals(1, res.getMappings().size());
     assertEquals("singletxt", res.getMappings().get(0).getSource().getName());
     assertEquals(Constants.DWC_ROWTYPE_OCCURRENCE, res.getMappings().get(0).getExtension().getRowType());
-    assertEquals(23, res.getMappings().get(0).getFields().size());
+    assertEquals(22, res.getMappings().get(0).getFields().size());
     assertEquals(0, res.getMappings().get(0).getIdColumn().intValue());
 
     // there are no eml properties except default shortname as title since there was no eml.xml file included
     assertEquals("res-single-gz", res.getEml().getTitle());
-    assertTrue(res.getEml().getDescription().isEmpty());
+    assertEquals(null, res.getEml().getDescription());
   }
 
   /**
    * test resource creation from zipped file, but resource.xml references non-existent extension.
    */
-  @Test(expected = ImportException.class)
+  @Test(expected=ImportException.class)
   public void testCreateFromZippedFileNonexistentExtension()
     throws AlreadyExistingException, ImportException, SAXException, ParserConfigurationException, IOException,
     InvalidFilenameException {
@@ -512,172 +466,6 @@ public class ResourceManagerImplTest {
   }
 
   /**
-   * Test resource creation from zipped sampling-event DwC-A where occurrence extension uses a RowType/Extension
-   * that hasn't been installed yet.
-   */
-  @Test(expected = ImportException.class)
-  public void testExtensionRowTypeNotInstalled()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-
-    // create instance of manager
-    ResourceManager resourceManager = getResourceManagerImpl();
-
-    // retrieve zipped DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/dwca-extensionnotinstalled.zip");
-
-    // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
-    File tmpDir = FileUtils.createTempDir();
-    List<File> files = CompressionUtil.unzipFile(tmpDir, dwca, false);
-
-    // core event.txt file
-    File uncompressedEvent = files.get(0);
-    TextFileSource fileSourceEvent = new TextFileSource();
-    fileSourceEvent.setFile(uncompressedEvent);
-    fileSourceEvent.setName("event.txt");
-
-    // extension occurrence.txt file
-    File uncompressedOccurrence = files.get(2);
-    TextFileSource fileSourceOccurrence = new TextFileSource();
-    fileSourceOccurrence.setFile(uncompressedOccurrence);
-    fileSourceOccurrence.setName("occurrence.txt");
-
-    when(mockSourceManager.add(any(Resource.class), any(File.class), anyString())).thenReturn(fileSourceEvent)
-      .thenReturn(fileSourceOccurrence);
-
-    // create a new resource.
-    resourceManager.create("res-extension", null, dwca, creator, baseAction);
-  }
-
-  /**
-   * Test resource creation from zipped sampling-event DwC-A where event core is missing the id element.
-   * The test ensures that an ImportException gets thrown, as the id element is mandatory with extensions.
-   */
-  @Test(expected = ImportException.class)
-  public void testMissingIdElementInCoreMapping()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-
-    // create instance of manager
-    ResourceManager resourceManager = getResourceManagerImpl();
-
-    // retrieve zipped DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/dwca-noidelementincoremapping.zip");
-
-    // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
-    File tmpDir = FileUtils.createTempDir();
-    List<File> files = CompressionUtil.unzipFile(tmpDir, dwca, false);
-
-    // core event.txt file
-    File uncompressedEvent = files.get(0);
-    TextFileSource fileSourceEvent = new TextFileSource();
-    fileSourceEvent.setFile(uncompressedEvent);
-    fileSourceEvent.setName("event.txt");
-
-    // extension occurrence.txt file
-    File uncompressedOccurrence = files.get(2);
-    TextFileSource fileSourceOccurrence = new TextFileSource();
-    fileSourceOccurrence.setFile(uncompressedOccurrence);
-    fileSourceOccurrence.setName("occurrence.txt");
-
-    when(mockSourceManager.add(any(Resource.class), any(File.class), anyString())).thenReturn(fileSourceEvent)
-      .thenReturn(fileSourceOccurrence);
-
-    // create a new resource.
-    resourceManager.create("res-extension", null, dwca, creator, baseAction);
-  }
-
-  /**
-   * Test resource creation from zipped sampling-event DwC-A where occurrence extension is missing coreId term
-   * mapping. The test ensures that the coreId term mapping is added.
-   */
-  @Test
-  public void testMissingCoreIdTermMappingInExtension()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-
-    // create instance of manager
-    ResourceManager resourceManager = getResourceManagerImpl();
-
-    // retrieve zipped DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/dwca-nocoreidtermmapping.zip");
-
-    // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
-    File tmpDir = FileUtils.createTempDir();
-    List<File> files = CompressionUtil.unzipFile(tmpDir, dwca, false);
-
-    // core event.txt file
-    File uncompressedEvent = files.get(0);
-    TextFileSource fileSourceEvent = new TextFileSource();
-    fileSourceEvent.setFile(uncompressedEvent);
-    fileSourceEvent.setName("event.txt");
-
-    // extension occurrence.txt file
-    File uncompressedOccurrence = files.get(2);
-    TextFileSource fileSourceOccurrence = new TextFileSource();
-    fileSourceOccurrence.setFile(uncompressedOccurrence);
-    fileSourceOccurrence.setName("occurrence.txt");
-
-    when(mockSourceManager.add(any(Resource.class), any(File.class), anyString())).thenReturn(fileSourceEvent)
-      .thenReturn(fileSourceOccurrence);
-
-    // create a new resource.
-    Resource resource = resourceManager.create("res-nocoreidtermmapping", null, dwca, creator, baseAction);
-
-    ExtensionMapping extensionMapping = resource.getMapping(Constants.DWC_ROWTYPE_OCCURRENCE, 0);
-    assertEquals(29, extensionMapping.getFields().size());
-    PropertyMapping coreIdTermPropertyMapping = extensionMapping.getField(Constants.DWC_EVENT_ID);
-    assertNotNull(coreIdTermPropertyMapping);
-    assertNotNull(coreIdTermPropertyMapping.getIndex());
-    assertEquals(Integer.valueOf(0), coreIdTermPropertyMapping.getIndex());
-  }
-
-  /**
-   * Test resource creation from zipped sampling-event DwC-A where occurrence extension coreId element index and coreId
-   * term mapping index are different. The test ensures that the coreId element index is set to that of the core term mapping index.
-   */
-  @Test
-  public void testDifferentCoreIdTermIndexInExtension()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-
-    // create instance of manager
-    ResourceManager resourceManager = getResourceManagerImpl();
-
-    // retrieve zipped DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/dwca-differentcoreidtermindex.zip");
-
-    // create copy of DwC-A file in tmp dir, used to mock saving source resource filesource
-    File tmpDir = FileUtils.createTempDir();
-    List<File> files = CompressionUtil.unzipFile(tmpDir, dwca, false);
-
-    // core event.txt file
-    File uncompressedEvent = files.get(0);
-    TextFileSource fileSourceEvent = new TextFileSource();
-    fileSourceEvent.setFile(uncompressedEvent);
-    fileSourceEvent.setName("event.txt");
-
-    // extension occurrence.txt file
-    File uncompressedOccurrence = files.get(2);
-    TextFileSource fileSourceOccurrence = new TextFileSource();
-    fileSourceOccurrence.setFile(uncompressedOccurrence);
-    fileSourceOccurrence.setName("occurrence.txt");
-
-    when(mockSourceManager.add(any(Resource.class), any(File.class), anyString())).thenReturn(fileSourceEvent)
-      .thenReturn(fileSourceOccurrence);
-
-    // create a new resource.
-    Resource resource = resourceManager.create("res-differentcoreidtermindex", null, dwca, creator, baseAction);
-
-    ExtensionMapping extensionMapping = resource.getMapping(Constants.DWC_ROWTYPE_OCCURRENCE, 0);
-    assertEquals(28, extensionMapping.getFields().size());
-    PropertyMapping coreIdTermPropertyMapping = extensionMapping.getField(Constants.DWC_EVENT_ID);
-    assertNotNull(coreIdTermPropertyMapping);
-    assertNotNull(coreIdTermPropertyMapping.getIndex());
-    assertEquals(Integer.valueOf(16), coreIdTermPropertyMapping.getIndex());
-  }
-
-  /**
    * test resource creation from file, but filename presumed to contain an illegal non-alphanumeric character
    */
   @Test(expected = InvalidFilenameException.class)
@@ -690,7 +478,7 @@ public class ResourceManagerImplTest {
     when(mockSourceManager.add(any(Resource.class), any(File.class), anyString()))
       .thenThrow(new InvalidFilenameException("Bad filename!"));
     // retrieve sample gzip DwC-A file
-    File dwca = FileUtils.getClasspathFile("resources/occurrence2.txt.zip");
+    File dwca = FileUtils.getClasspathFile("resources/occurrence.txt.gz");
     // create a new resource, triggering exception
     resourceManager.create("res-single-gz", null, dwca, creator, baseAction);
   }
@@ -749,8 +537,8 @@ public class ResourceManagerImplTest {
    * Test resource retrieval from resource.xml file. The loadFromDir method is responsible for this retrieval.
    */
   @Test
-  public void testLoadFromDir()
-    throws IOException, SAXException, ParserConfigurationException, AlreadyExistingException {
+  public void testLoadFromDir() throws IOException, SAXException, ParserConfigurationException,
+    AlreadyExistingException {
     ResourceManagerImpl resourceManager = getResourceManagerImpl();
 
     String shortName = "ants";
@@ -759,7 +547,6 @@ public class ResourceManagerImplTest {
     resourceManager.create(shortName, DATASET_TYPE_OCCURRENCE_IDENTIFIER, creator);
     // get added resource.
     Resource addedResource = resourceManager.get(shortName);
-    addedResource.setEmlVersion(Constants.INITIAL_RESOURCE_VERSION);
     // indicate it is a dataset subtype Specimen
     addedResource.setSubtype(DATASET_SUBTYPE_SPECIMEN_IDENTIFIER);
 
@@ -803,15 +590,14 @@ public class ResourceManagerImplTest {
     assertTrue(resourceDir.exists());
 
     // load resource
-    Resource persistedResource = resourceManager.loadFromDir(resourceDir, creator);
+    Resource persistedResource = resourceManager.loadFromDir(resourceDir);
 
     // make some assertions about resource
     assertEquals(shortName, persistedResource.getShortname());
     assertEquals(DATASET_TYPE_OCCURRENCE_IDENTIFIER, persistedResource.getCoreType());
     assertEquals(PublicationStatus.PRIVATE, persistedResource.getStatus());
     assertEquals(1, persistedResource.getSources().size());
-    assertEquals(BigDecimal.valueOf(1.0), persistedResource.getEmlVersion());
-    assertEquals(BigDecimal.valueOf(1.0), persistedResource.getEml().getEmlVersion());
+    assertEquals(0, persistedResource.getEmlVersion());
     assertEquals(0, persistedResource.getRecordsPublished());
     // should be 1 KeywordSet corresponding to Dataset Type vocabulary
     assertEquals(2, persistedResource.getEml().getKeywords().size());
@@ -875,8 +661,7 @@ public class ResourceManagerImplTest {
     ResourceManagerImpl manager = getResourceManagerImpl();
 
     // mock finding eml.xml file
-    when(mockedDataDir.resourceEmlFile(anyString(), any(BigDecimal.class)))
-      .thenReturn(File.createTempFile("eml", "xml"));
+    when(mockedDataDir.resourceEmlFile(anyString(), anyInt())).thenReturn(File.createTempFile("eml", "xml"));
 
     // create PRIVATE test resource
     Resource resource = new Resource();
@@ -891,32 +676,29 @@ public class ResourceManagerImplTest {
     manager.updateAlternateIdentifierForIPTURLToResource(resource);
 
     // update the alt. id - it should not have been set, since the resource is Private
-    assertTrue(resource.getEml().getAlternateIdentifiers().size() == 0);
+    assertTrue(resource.getEml().getAlternateIdentifiers().size()==0);
 
     // change resource to PUBLIC
     resource.setStatus(PublicationStatus.PUBLIC);
 
-    // mock returning the public resource URL
-    when(mockAppConfig.getResourceUrl("bees")).thenReturn("http://localhost:7001/ipt/resource?r=bees");
-
     // update alt. id
     manager.updateAlternateIdentifierForIPTURLToResource(resource);
-
     // assert it has been set
-    assertEquals("http://localhost:7001/ipt/resource?r=bees", resource.getEml().getAlternateIdentifiers().get(0));
+    assertEquals("http://localhost:7001/ipt/resource.do?r=bees",
+      resource.getEml().getAlternateIdentifiers().get(0));
 
-    // mock changing the the baseURL now (returning a different public resource URL)
-    when(mockAppConfig.getResourceUrl("bees")).thenReturn("http://192.38.28.24:7001/ipt/resource?r=bees");
-
+    // change the baseURL now
+    when(mockAppConfig.getBaseUrl()).thenReturn("http://192.38.28.24:7001/ipt");
     manager = new ResourceManagerImpl(mockAppConfig, mockedDataDir, mockEmailConverter, mockOrganisationKeyConverter,
       mock(ExtensionRowTypeConverter.class), mockJdbcConverter, mockSourceManager, mock(ExtensionManager.class),
-      mockRegistryManager, mock(ConceptTermConverter.class), mockDwcaFactory, mockPasswordConverter, mockEml2Rtf,
+      mockRegistryManager, mock(ConceptTermConverter.class), mockDwcaFactory, mockPasswordConverter, mockEml2Pdf,
       mockVocabulariesManager, mockSimpleTextProvider, mockRegistrationManager);
 
     // update alt. id
     manager.updateAlternateIdentifierForIPTURLToResource(resource);
     // assert it has been set
-    assertEquals("http://192.38.28.24:7001/ipt/resource?r=bees", resource.getEml().getAlternateIdentifiers().get(0));
+    assertEquals("http://192.38.28.24:7001/ipt/resource.do?r=bees",
+      resource.getEml().getAlternateIdentifiers().get(0));
 
     // create PRIVATE test resource, with existing alt id
     resource.setStatus(PublicationStatus.PRIVATE);
@@ -925,7 +707,7 @@ public class ResourceManagerImplTest {
     manager.updateAlternateIdentifierForIPTURLToResource(resource);
 
     // update the alt. id - it should disapear since the resource is Private now
-    assertTrue(resource.getEml().getAlternateIdentifiers().size() == 0);
+    assertTrue(resource.getEml().getAlternateIdentifiers().size()==0);
   }
 
   @Test
@@ -934,8 +716,7 @@ public class ResourceManagerImplTest {
     ResourceManagerImpl manager = getResourceManagerImpl();
 
     // mock finding eml.xml file
-    when(mockedDataDir.resourceEmlFile(anyString(), any(BigDecimal.class)))
-      .thenReturn(File.createTempFile("eml", "xml"));
+    when(mockedDataDir.resourceEmlFile(anyString(), anyInt())).thenReturn(File.createTempFile("eml", "xml"));
 
     // create PRIVATE test resource
     Resource resource = new Resource();
@@ -949,14 +730,14 @@ public class ResourceManagerImplTest {
     // update alt. id
     manager.updateAlternateIdentifierForRegistry(resource);
     // update the alt. id - it should not have been set, since the resource isn't registered yet
-    assertTrue(resource.getEml().getAlternateIdentifiers().size() == 0);
+    assertTrue(resource.getEml().getAlternateIdentifiers().size()==0);
 
     // change resource to PUBLIC
     resource.setStatus(PublicationStatus.PUBLIC);
     // update alt. id
     manager.updateAlternateIdentifierForRegistry(resource);
     // update the alt. id - it should not have been set, since the resource isn't registered yet
-    assertTrue(resource.getEml().getAlternateIdentifiers().size() == 0);
+    assertTrue(resource.getEml().getAlternateIdentifiers().size()==0);
 
     // change resource to Registered and give it a Registry UUID
     UUID key = UUID.randomUUID();
@@ -971,7 +752,7 @@ public class ResourceManagerImplTest {
     // try to update alt. id again
     manager.updateAlternateIdentifierForRegistry(resource);
     // there should still only be 1
-    assertTrue(resource.getEml().getAlternateIdentifiers().size() == 1);
+    assertTrue(resource.getEml().getAlternateIdentifiers().size()==1);
   }
 
   @Test
@@ -1134,15 +915,15 @@ public class ResourceManagerImplTest {
     // decompress the incoming file
     CompressionUtil.decompressFile(dwcaDir, dwca, true);
     // open DwC-A located inside parent folder
-    Archive archive = ArchiveFactory.openArchive(dwcaDir);
+    Archive archive = resourceManager.openArchiveInsideParentFolder(dwcaDir);
     assertNotNull(archive);
-    assertEquals(Constants.DWC_ROWTYPE_OCCURRENCE, archive.getCore().getRowType().qualifiedName());
+    assertEquals(Constants.DWC_ROWTYPE_OCCURRENCE, archive.getCore().getRowType());
   }
 
   /**
    * test failure, opening archive of zipped file, with invalid DwC-A located inside parent folder.
    */
-  @Test(expected = UnsupportedArchiveException.class)
+  @Test(expected= UnsupportedArchiveException.class)
   public void testOpenArchiveInsideParentFolderFails() throws ParserConfigurationException, SAXException, IOException {
     // create instance of manager
     ResourceManagerImpl resourceManager = getResourceManagerImpl();
@@ -1153,7 +934,25 @@ public class ResourceManagerImplTest {
     // decompress the incoming file
     CompressionUtil.decompressFile(dwcaDir, dwca, true);
     // open DwC-A located inside parent folder, which throws UnsupportedArchiveException wrapping SaxParseException
-    ArchiveFactory.openArchive(dwcaDir);
+    resourceManager.openArchiveInsideParentFolder(dwcaDir);
+  }
+
+  /**
+   * test null result, opening archive of zipped file not located inside parent folder.
+   */
+  @Test
+  public void testOpenArchiveInsideParentFolderNull() throws ParserConfigurationException, SAXException, IOException {
+    // create instance of manager
+    ResourceManagerImpl resourceManager = getResourceManagerImpl();
+    // decompress archive
+    File dwcaDir = FileUtils.createTempDir();
+    // DwC-A located inside parent folder, with invalid meta.xml
+    File dwca = FileUtils.getClasspathFile("resources/occurrence.txt.zip");
+    // decompress the incoming file
+    CompressionUtil.decompressFile(dwcaDir, dwca, true);
+    // open DwC-A, not located inside parent folder, which throws UnsupportedArchiveException wrapping SaxParseException
+    Archive archive = resourceManager.openArchiveInsideParentFolder(dwcaDir);
+    assertNull(archive);
   }
 
   @Test
@@ -1169,7 +968,7 @@ public class ResourceManagerImplTest {
     resource.setPublicationMode(PublicationMode.AUTO_PUBLISH_ON);
 
     // make a few pre-publication assertions
-    assertEquals(BigDecimal.valueOf(3.0), resource.getEml().getEmlVersion());
+    assertEquals(3, resource.getEml().getEmlVersion());
     Date created = resource.getCreated();
     assertNotNull(created);
     Date pubDate = resource.getEml().getPubDate();
@@ -1180,150 +979,18 @@ public class ResourceManagerImplTest {
     assertEquals(Constants.DATASET_TYPE_METADATA_IDENTIFIER, resource.getCoreType());
 
     // publish
-    resourceManager.publish(resource, BigDecimal.valueOf(3.1), baseAction);
+    resourceManager.publish(resource, 4, baseAction);
 
     // make some post-publication assertions
-    assertEquals(BigDecimal.valueOf(3.1), resource.getEml().getEmlVersion());
+    assertEquals(4, resource.getEml().getEmlVersion());
     assertNotNull(resource.getNextPublished());
     assertEquals(created.toString(), resource.getCreated().toString());
     assertNotEquals(pubDate.toString(), resource.getEml().getPubDate());
     assertNotNull(resource.getLastPublished().toString());
     assertTrue(new File(resourceDir, DataDir.EML_XML_FILENAME).exists());
-    assertTrue(new File(resourceDir, "eml-3.1.xml").exists());
+    assertTrue(new File(resourceDir, "eml-4.xml").exists());
     assertTrue(new File(resourceDir, "rtf-res2.rtf").exists());
-    assertTrue(new File(resourceDir, "rtf-res2-3.1.rtf").exists());
-  }
-
-  /**
-   * Do publish, test trying to update DOI assigned to resource.
-   * </br>
-   * Publishes non-registered metadata-only resource that has been assigned a DOI. When trying to publish a new
-   * minor version an exception is thrown because the DataCite metadata is invalid (missing publisher).
-   */
-  @Test(expected = PublicationException.class)
-  public void testPublishResourceWithDOIAssignedButInvalidDOIMetadata()
-    throws ParserConfigurationException, SAXException, IOException, AlreadyExistingException, ImportException,
-    InvalidFilenameException {
-    // create instance of manager
-    ResourceManagerImpl resourceManager = getResourceManagerImpl();
-    // prepare resource
-    Resource resource = getNonRegisteredMetadataOnlyResource();
-    // configure reserved DOI
-    DOI doi = DOIUtils.mintDOI(DOIRegistrationAgency.DATACITE, Constants.TEST_DOI_PREFIX);
-    resource.setDoi(doi);
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC);
-    resource.setStatus(PublicationStatus.PUBLIC);
-    Date released = new Date();
-    resource.setLastPublished(released);
-    // versionHistory
-    VersionHistory history =
-      new VersionHistory(new BigDecimal("3.0"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history.setModifiedBy(resource.getModifier());
-    history.setDoi(doi);
-    history.setStatus(IdentifierStatus.PUBLIC);
-    history.setReleased(released);
-    resource.addVersionHistory(history);
-
-    // make a few pre-publication assertions
-    assertEquals(new BigDecimal("3.0"), resource.getEml().getEmlVersion());
-    Date created = resource.getCreated();
-    assertNotNull(created);
-    Date pubDate = resource.getEml().getPubDate();
-    assertNotNull(pubDate);
-    assertEquals(Constants.DATASET_TYPE_METADATA_IDENTIFIER, resource.getCoreType());
-    assertTrue(resource.isAlreadyAssignedDoi());
-    assertNotNull(resource.getAssignedDoi());
-    assertEquals(new BigDecimal("3.0"), resource.getLastPublishedVersionsVersion());
-    assertEquals(PublicationStatus.PUBLIC, resource.getLastPublishedVersionsPublicationStatus());
-    assertEquals(new BigDecimal("3.1"), resource.getNextVersion());
-
-    // publish, will try to update DOI, triggering exception
-    resourceManager.publish(resource, resource.getNextVersion(), baseAction);
-  }
-
-  /**
-   * Do publish, test trying to register DOI (first DOI assigned to resource).
-   * </br>
-   * Publishes non-registered metadata-only resource that has a DOI reserved, but no DOI assigned.
-   * When trying to publish a new major version an exception is thrown because the DataCite metadata is invalid
-   * (missing publisher).
-   */
-  @Test(expected = PublicationException.class)
-  public void testPublishPublicResourceWithDOIReservedButInvalidDOIMetadata()
-    throws ParserConfigurationException, SAXException, IOException, AlreadyExistingException, ImportException,
-    InvalidFilenameException {
-    // create instance of manager
-    ResourceManagerImpl resourceManager = getResourceManagerImpl();
-    // prepare resource
-    Resource resource = getNonRegisteredMetadataOnlyResource();
-    // configure reserved DOI
-    DOI doi = DOIUtils.mintDOI(DOIRegistrationAgency.DATACITE, Constants.TEST_DOI_PREFIX);
-    resource.setDoi(doi);
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC_PENDING_PUBLICATION);
-    resource.setStatus(PublicationStatus.PUBLIC);
-    Date released = new Date();
-    resource.setLastPublished(released);
-    // versionHistory - no DOI
-    VersionHistory history =
-      new VersionHistory(new BigDecimal("3.0"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history.setModifiedBy(resource.getModifier());
-    history.setReleased(released);
-    resource.addVersionHistory(history);
-
-    // make a few pre-publication assertions
-    assertFalse(resource.isAlreadyAssignedDoi());
-    assertNull(resource.getAssignedDoi());
-    assertEquals(new BigDecimal("3.0"), resource.getLastPublishedVersionsVersion());
-    assertEquals(PublicationStatus.PUBLIC, resource.getLastPublishedVersionsPublicationStatus());
-    // next published version is a major version change
-    assertEquals(new BigDecimal("4.0"), resource.getNextVersion());
-
-    // publish, will try to register DOI, triggering exception
-    resourceManager.publish(resource, resource.getNextVersion(), baseAction);
-  }
-
-  /**
-   * Do publish, test trying to replace current assigned DOI with new DOI that has been reserved.
-   * </br>
-   * Publishes non-registered metadata-only resource that has a new DOI reserved, and existing DOI assigned.
-   * When trying to publish a new major version an exception is thrown because the DataCite metadata is invalid
-   * (missing publisher).
-   */
-  @Test(expected = PublicationException.class)
-  public void testPublishPublicResourceWithDOIAssignedAndReservedButInvalidDOIMetadata()
-    throws ParserConfigurationException, SAXException, IOException, AlreadyExistingException, ImportException,
-    InvalidFilenameException {
-    // create instance of manager
-    ResourceManagerImpl resourceManager = getResourceManagerImpl();
-    // prepare resource
-    Resource resource = getNonRegisteredMetadataOnlyResource();
-    // configure reserved DOI
-    DOI doi = DOIUtils.mintDOI(DOIRegistrationAgency.DATACITE, Constants.TEST_DOI_PREFIX);
-    resource.setDoi(doi);
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC_PENDING_PUBLICATION);
-    resource.setStatus(PublicationStatus.PUBLIC);
-    Date released = new Date();
-    resource.setLastPublished(released);
-    // versionHistory - no DOI
-    VersionHistory history =
-      new VersionHistory(new BigDecimal("3.0"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history.setModifiedBy(resource.getModifier());
-    history.setDoi(DOIUtils.mintDOI(DOIRegistrationAgency.DATACITE, Constants.TEST_DOI_PREFIX));
-    history.setStatus(IdentifierStatus.PUBLIC);
-    history.setReleased(released);
-    resource.addVersionHistory(history);
-
-    // make a few pre-publication assertions
-    assertTrue(resource.isAlreadyAssignedDoi());
-    assertNotNull(resource.getAssignedDoi());
-    assertEquals(new BigDecimal("3.0"), resource.getLastPublishedVersionsVersion());
-    assertEquals(PublicationStatus.PUBLIC, resource.getLastPublishedVersionsPublicationStatus());
-    assertEquals(IdentifierStatus.PUBLIC_PENDING_PUBLICATION, resource.getIdentifierStatus());
-    // next published version is a major version change
-    assertEquals(new BigDecimal("4.0"), resource.getNextVersion());
-
-    // publish, will try to replace DOI with new reserved DOI, triggering exception
-    resourceManager.publish(resource, resource.getNextVersion(), baseAction);
+    assertTrue(new File(resourceDir, "rtf-res2-4.rtf").exists());
   }
 
   @Test
@@ -1346,7 +1013,7 @@ public class ResourceManagerImplTest {
     assertTrue(resourceManager.hasMaxProcessFailures(resource));
   }
 
-  @Test(expected = PublicationException.class)
+  @Test(expected= PublicationException.class)
   public void testPublishNonRegisteredMetadataOnlyResourceFailure()
     throws ParserConfigurationException, SAXException, IOException, AlreadyExistingException, ImportException,
     InvalidFilenameException {
@@ -1358,71 +1025,34 @@ public class ResourceManagerImplTest {
     resourceManager.save(resource);
 
     // make pre-publication assertions
-    assertEquals(BigDecimal.valueOf(3.0), resource.getEml().getEmlVersion());
+    assertEquals(3, resource.getEml().getEmlVersion());
 
     //to trigger PublicationException, indicate publication already in progress (add Future to processFutures)
     resourceManager.getProcessFutures().put(resource.getShortname(), mock(Future.class));
 
     // publish, catching expected Exception
-    resourceManager.publish(resource, BigDecimal.valueOf(4.0), baseAction);
+    resourceManager.publish(resource, 4, baseAction);
   }
 
-  /**
-   * Ensure resource whose last published version is public gets returned in list of published public versions.
-   */
   @Test
-  public void testListPublishedPublicVersions()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-    // create a new resource using configuration file (resource.xml) that has version history
-    File resourceXML = FileUtils.getClasspathFile("resources/res1/resource_version_history.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(resourceXML);
-    File emlXML = FileUtils.getClasspathFile("resources/res1/eml.xml");
-    when(mockedDataDir.resourceEmlFile(anyString(), any(BigDecimal.class))).thenReturn(emlXML);
-    ResourceManager resourceManager = getResourceManagerImpl();
-    File zippedResourceFolder = FileUtils.getClasspathFile("resources/res1.zip");
-    resourceManager.create("res1", null, zippedResourceFolder, creator, baseAction);
+  public void testSaveVersionCount() throws ParserConfigurationException, SAXException, IOException {
+    // create instance of manager
+    ResourceManagerImpl resourceManager = getResourceManagerImpl();
+    // prepare resource, with published record count and version 3
+    resource.setEmlVersion(3);
+    resource.setRecordsPublished(4000);
 
-    assertEquals(1, resourceManager.list().size());
-    Resource r = resourceManager.list().get(0);
-    assertEquals(PublicationStatus.PRIVATE, r.getStatus());
-    assertTrue(resourceManager.listPublishedPublicVersions().isEmpty());
+    // assure count file exists unchanged
+    File countFile = mockedDataDir.resourceCountFile(resource.getShortname(), resource.getEmlVersion());
+    String countAsString = StringUtils.trimToNull(org.apache.commons.io.FileUtils.readFileToString(countFile));
+    assertEquals("1234", countAsString);
 
-    // mock last published version being public
-    VersionHistory history = new VersionHistory(Constants.INITIAL_RESOURCE_VERSION, new Date(), PublicationStatus.PUBLIC);
-    r.addVersionHistory(history);
+    // save count file, persisting count 4000
+    resourceManager.saveVersionCount(resource);
 
-    // test if last published version of resource was public (shown in list of public resources)
-    assertEquals(1, resourceManager.listPublishedPublicVersions().size());
-  }
-
-  /**
-   * Ensure resource whose last published version is registered gets returned in list of published public versions
-   * despite not having a VersionHistory. Simulates pre IPT v2.2 resource, since VersionHistory was added from v2.2 on.
-   */
-  @Test
-  public void testListPublishedRegisteredVersions()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-    // create new resource from configuration file (resource.xml) that does not have version history
-    File resourceXML = FileUtils.getClasspathFile("resources/res1/resource.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(resourceXML);
-    File emlXML = FileUtils.getClasspathFile("resources/res1/eml.xml");
-    when(mockedDataDir.resourceEmlFile(anyString(), any(BigDecimal.class))).thenReturn(emlXML);
-    ResourceManager resourceManager = getResourceManagerImpl();
-    File zippedResourceFolder = FileUtils.getClasspathFile("resources/res1.zip");
-    resourceManager.create("res1", null, zippedResourceFolder, creator, baseAction);
-
-    // ensure resource is registered and it has no VersionHistory - simulating pre IPT v2.2 resource
-    assertEquals(1, resourceManager.list().size());
-    Resource created = resourceManager.list().get(0);
-    created.setKey(UUID.randomUUID());
-    created.setStatus(PublicationStatus.REGISTERED);
-    assertTrue(created.isRegistered());
-    assertTrue(created.getVersionHistory().isEmpty());
-
-    // test if last published version of resource was public (shown in list of public resources)
-    assertEquals(1, resourceManager.listPublishedPublicVersions().size());
+    // assure count file reflects new count
+    countAsString = StringUtils.trimToNull(org.apache.commons.io.FileUtils.readFileToString(countFile));
+    assertEquals("4000", countAsString);
   }
 
   /**
@@ -1446,521 +1076,39 @@ public class ResourceManagerImplTest {
     // copy to resource folder
     File copiedEmlXML = new File(resourceDir, DataDir.EML_XML_FILENAME);
     org.apache.commons.io.FileUtils.copyFile(emlXML, copiedEmlXML);
-
-    // mock new saved eml-3.1.xml file being versioned (represents new minor version)
-    File versionThreeEmlXML = new File(resourceDir, "eml-3.1.xml");
-    org.apache.commons.io.FileUtils.copyFile(emlXML, versionThreeEmlXML);
-    // mock finding versioned eml-3.1.xml file
-    when(mockedDataDir.resourceEmlFile(anyString(), eq(BigDecimal.valueOf(3.1)))).thenReturn(versionThreeEmlXML);
-
-    // mock new saved eml-4.0.xml file being versioned (represents new major version)
-    File versionFourEmlXML = new File(resourceDir, "eml-4.0.xml");
-    org.apache.commons.io.FileUtils.copyFile(emlXML, versionFourEmlXML);
-    // mock finding versioned eml-4.0.xml file
-    when(mockedDataDir.resourceEmlFile(anyString(), eq(BigDecimal.valueOf(4.0)))).thenReturn(versionFourEmlXML);
-
+    // mock new saved eml.xml file being versioned.. useless for testing needed for compilation
+    File versionedEmlXML = new File(resourceDir, "eml-4.xml");
+    org.apache.commons.io.FileUtils.copyFile(emlXML, versionedEmlXML);
+    // mock finding versioned eml.xml file
+    when(mockedDataDir.resourceEmlFile(anyString(), eq(4))).thenReturn(versionedEmlXML);
     // mock finding eml.xml file
-    when(mockedDataDir.resourceEmlFile(anyString())).thenReturn(copiedEmlXML);
+    when(mockedDataDir.resourceEmlFile(anyString(), Matchers.<Integer>eq(null))).thenReturn(copiedEmlXML);
     // mock finding versioned dwca file
-    when(mockedDataDir.resourceDwcaFile(anyString(), eq(BigDecimal.valueOf(3.1))))
-      .thenReturn(File.createTempFile("dwca-4.0", "zip"));
+    when(mockedDataDir.resourceDwcaFile(anyString(), eq(4))).thenReturn(File.createTempFile("dwca-4", "zip"));
     // mock finding previous versioned dwca file
-    when(mockedDataDir.resourceDwcaFile(anyString(), eq(BigDecimal.valueOf(3.0))))
-      .thenReturn(File.createTempFile("dwca-3.0", "zip"));
+    when(mockedDataDir.resourceDwcaFile(anyString(), eq(3))).thenReturn(File.createTempFile("dwca-3", "zip"));
+    // mock finding dwca file
+    when(mockedDataDir.resourceDwcaFile(anyString(), Matchers.<Integer>eq(null))).thenReturn(File.createTempFile("dwca", "zip"));
 
     // retrieve sample rtf.xml
     File rtfXML = FileUtils.getClasspathFile("resources/res1/rtf-res1.rtf");
     // copy to resource folder
     File copiedRtfXML = new File(resourceDir, "rtf-res2.rtf");
     org.apache.commons.io.FileUtils.copyFile(rtfXML, copiedRtfXML);
-
-    // mock new saved rtf-res2-3.1.xml file being versioned (new minor version)
-    File versionThreeRtfXML = new File(resourceDir, "rtf-res2-3.1.rtf");
-    org.apache.commons.io.FileUtils.copyFile(rtfXML, versionThreeRtfXML);
-    // mock finding versioned rtf-res2-3.1.xml file
-    when(mockedDataDir.resourceRtfFile(anyString(), eq(BigDecimal.valueOf(3.1)))).thenReturn(versionThreeRtfXML);
-
-    // mock new saved rtf-res2-4.0.xml file being versioned (new major version)
-    File versionFourRtfXML = new File(resourceDir, "rtf-res2-4.0.rtf");
-    org.apache.commons.io.FileUtils.copyFile(rtfXML, versionFourRtfXML);
-    // mock finding versioned rtf-res2-4.0.xml file
-    when(mockedDataDir.resourceRtfFile(anyString(), eq(BigDecimal.valueOf(4.0)))).thenReturn(versionFourRtfXML);
+    // mock new saved eml.xml file being versioned.. useless for testing needed for compilation
+    File versionedRtfXML = new File(resourceDir, "rtf-res2-4.rtf");
+    org.apache.commons.io.FileUtils.copyFile(rtfXML, versionedRtfXML);
+    // mock finding versioned eml.xml file
+    when(mockedDataDir.resourceRtfFile(anyString(), eq(4))).thenReturn(versionedRtfXML);
+    // mock finding eml.xml file
+    when(mockedDataDir.resourceRtfFile(anyString())).thenReturn(copiedRtfXML);
 
     // create ResourceManagerImpl
     ResourceManagerImpl resourceManager = getResourceManagerImpl();
 
     // create a new resource.
     Resource resource = resourceManager.create(RESOURCE_SHORTNAME, null, copiedEmlXML, creator, baseAction);
-    resource.setEmlVersion(BigDecimal.valueOf(3.0));
+    resource.setEmlVersion(3);
     return resource;
-  }
-
-  /**
-   * Needed by PublishAllResourcesActionTest.
-   */
-  public DataDir getMockedDataDir() {
-    return mockedDataDir;
-  }
-
-
-  /**
-   * Ensure previous published version can be reconstructed properly.
-   */
-  @Test
-  public void testReconstructVersion() throws Exception {
-    // create a new resource using configuration file (resource.xml) that has version history
-    // and manually set organisation and a few Eml properties to mock new metadata entered for pending version
-    File cfgFile = org.gbif.utils.file.FileUtils.getClasspathFile("resources/res1/resource_version_history.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(cfgFile);
-    File resourceDirectory = cfgFile.getParentFile();
-    assertTrue(resourceDirectory.isDirectory());
-    Resource resource = getResourceManagerImpl().loadFromDir(resourceDirectory, creator);
-    String shortname = "res1";
-    assertEquals(shortname, resource.getShortname());
-    BigDecimal version = new BigDecimal("1.1");
-    assertEquals(version.toPlainString(), resource.getEmlVersion().toPlainString());
-    DOI doi = new DOI("doi:10.5072/gc8abc");
-    assertNotNull(resource.getDoi());
-    assertEquals(doi.toString(), resource.getDoi().toString());
-    assertNotNull(resource.getVersionHistory());
-    assertEquals(2, resource.getVersionHistory().size());
-    VersionHistory historyForVersionOnePointOne = resource.findVersionHistory(version);
-    assertNotNull(historyForVersionOnePointOne.getDoi());
-    assertEquals(doi.toString(), historyForVersionOnePointOne.getDoi().toString());
-    assertEquals(IdentifierStatus.PUBLIC, historyForVersionOnePointOne.getStatus());
-    assertEquals(PublicationStatus.PUBLIC, historyForVersionOnePointOne.getPublicationStatus());
-    assertEquals(2, historyForVersionOnePointOne.getRecordsByExtension().size());
-    assertEquals(2, historyForVersionOnePointOne.getRecordsByExtension().get(Constants.DWC_ROWTYPE_OCCURRENCE).intValue());
-    assertEquals(500, historyForVersionOnePointOne.getRecordsByExtension().get("http://rs.tdwg.org/dwc/terms/MeasurementOrFact").intValue());
-    assertEquals(2, resource.getRecordsPublished());
-    assertEquals(2, resource.getRecordsByExtension().size());
-    assertEquals(2, resource.getRecordsByExtension().get(Constants.DWC_ROWTYPE_OCCURRENCE).intValue());
-    assertEquals(500, resource.getRecordsByExtension().get("http://rs.tdwg.org/dwc/terms/MeasurementOrFact").intValue());
-    Organisation organisation = new Organisation();
-    organisation.setKey("f9b67ad0-9c9b-11d9-b9db-b8a03c50a862");
-    assertNull(resource.getOrganisation());
-    resource.setOrganisation(organisation);
-    assertEquals(organisation.getKey(), resource.getOrganisation().getKey());
-    resource.getEml().setTitle("Title for pending version 1.2");
-    List<String> description = Lists.newArrayList();
-    description.add("Title description for pending version 1.2");
-    resource.getEml().setDescription(description);
-
-    // retrieve previous persisted Eml file for version 1.1
-    File emlXMLVersionOnePointOne = org.gbif.utils.file.FileUtils.getClasspathFile("resources/res1/eml-1.1.xml");
-    // reconstruct resource version 1.1
-    Resource reconstructed = ResourceUtils
-      .reconstructVersion(version, shortname, doi, organisation, historyForVersionOnePointOne,
-        emlXMLVersionOnePointOne, null);
-
-    assertEquals(shortname, reconstructed.getShortname());
-    assertEquals(version, reconstructed.getEmlVersion());
-    assertEquals(doi, reconstructed.getDoi());
-    assertEquals(IdentifierStatus.PUBLIC, reconstructed.getIdentifierStatus());
-    assertEquals(PublicationStatus.PUBLIC, reconstructed.getStatus());
-    assertEquals(historyForVersionOnePointOne.getReleased(), reconstructed.getLastPublished());
-    assertEquals(organisation, reconstructed.getOrganisation());
-    assertEquals(1, reconstructed.getRecordsPublished()); // changed
-    // ensure reconstructed resource uses eml-1.1.xml
-    assertEquals("Title for version 1.1", reconstructed.getEml().getTitle()); // changed
-    assertEquals("Test description for version 1.1", reconstructed.getEml().getDescription().get(0)); // changed
-  }
-
-  /**
-   * Ensure previous registered version can be reconstructed properly.
-   */
-  @Test
-  public void testReconstructRegisteredVersion() throws Exception {
-    // create a new resource using configuration file (resource.xml) that has version history
-    // and manually set organisation and a few Eml properties to mock new metadata entered for pending version
-    File cfgFile = org.gbif.utils.file.FileUtils.getClasspathFile("resources/res1/resource_reg_version_history.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(cfgFile);
-    File resourceDirectory = cfgFile.getParentFile();
-    assertTrue(resourceDirectory.isDirectory());
-    Resource resource = getResourceManagerImpl().loadFromDir(resourceDirectory, creator);
-    String shortname = "res1";
-    assertEquals(shortname, resource.getShortname());
-    BigDecimal version = new BigDecimal("5.0");
-    assertEquals(version.toPlainString(), resource.getEmlVersion().toPlainString());
-    DOI doi = new DOI("doi:10.5072/fk22zu2ds");
-    assertNotNull(resource.getDoi());
-    assertEquals(doi.toString(), resource.getDoi().toString());
-    assertNotNull(resource.getVersionHistory());
-    assertEquals(6, resource.getVersionHistory().size());
-    VersionHistory historyForVersionFivePointZero = resource.findVersionHistory(version);
-    assertNotNull(historyForVersionFivePointZero.getDoi());
-    assertEquals(doi.toString(), historyForVersionFivePointZero.getDoi().toString());
-    assertEquals(IdentifierStatus.PUBLIC, historyForVersionFivePointZero.getStatus());
-    assertEquals(PublicationStatus.REGISTERED, historyForVersionFivePointZero.getPublicationStatus());
-    assertEquals(0, resource.getRecordsPublished());
-    Organisation organisation = new Organisation();
-    organisation.setKey("299958e0-4c06-11d8-b290-b8a03c50a862");
-    assertNull(resource.getOrganisation());
-    resource.setOrganisation(organisation);
-    assertEquals(organisation.getKey(), resource.getOrganisation().getKey());
-
-    UUID key = UUID.fromString("da2049f3-bcc3-4730-ad33-c057ed5ac20b");
-    resource.setKey(key);
-
-    resource.getEml().setTitle("Title for pending version 5.1");
-    List<String> description = Lists.newArrayList();
-    description.add("Description for pending version 5.1");
-    resource.getEml().setDescription(description);
-
-    // retrieve previous persisted Eml file for version 5.0
-    File emlXMLVersionOnePointOne = org.gbif.utils.file.FileUtils.getClasspathFile("resources/res1/eml-5.0.xml");
-    // reconstruct resource version 5.0
-    Resource reconstructed = ResourceUtils
-      .reconstructVersion(version, shortname, doi, organisation, historyForVersionFivePointZero,
-        emlXMLVersionOnePointOne, key);
-
-    assertEquals(shortname, reconstructed.getShortname());
-    assertEquals(version, reconstructed.getEmlVersion());
-    assertEquals(doi, reconstructed.getDoi());
-    assertEquals(IdentifierStatus.PUBLIC, reconstructed.getIdentifierStatus());
-    assertEquals(PublicationStatus.REGISTERED, reconstructed.getStatus());
-    assertEquals(key, reconstructed.getKey());
-    assertEquals(historyForVersionFivePointZero.getReleased(), reconstructed.getLastPublished());
-    assertEquals(organisation, reconstructed.getOrganisation());
-    assertEquals(0, reconstructed.getRecordsPublished()); // unchanged
-    // ensure reconstructed resource uses eml-5.0.xml
-    assertEquals("Test Dataset Please Ignore", reconstructed.getEml().getTitle()); // changed
-    assertEquals("This dataset covers mosses and lichens from Russia.", reconstructed.getEml().getDescription().get(0)); // changed
-    // creator populated
-    assertNotNull(resource.getCreator());
-    assertEquals(creator, resource.getCreator());
-  }
-
-  @Test
-  public void testConvertVersion() throws ParserConfigurationException, SAXException, IOException {
-    Resource r = new Resource();
-    r.setEmlVersion(BigDecimal.valueOf(4));
-    assertEquals(0, r.getEmlVersion().scale());
-    assertEquals(4, r.getEmlVersion().intValueExact());
-    // do conversion 4 -> 4.0
-    BigDecimal converted = getResourceManagerImpl().convertVersion(r);
-    assertEquals(new BigDecimal("4.0"), converted);
-    // ensure conversions aren't repeated
-    r.setEmlVersion(converted);
-    assertNull(getResourceManagerImpl().convertVersion(r));
-  }
-
-  @Test
-  public void testConvertVersionZero() throws ParserConfigurationException, SAXException, IOException {
-    Resource r = new Resource();
-    r.setEmlVersion(BigDecimal.valueOf(0));
-    assertEquals(0, r.getEmlVersion().scale());
-    assertEquals(0, r.getEmlVersion().intValueExact());
-    // do conversion 0 -> 1.0
-    BigDecimal converted = getResourceManagerImpl().convertVersion(r);
-    assertEquals(new BigDecimal("1.0"), converted);
-    // ensure conversions aren't repeated
-    r.setEmlVersion(converted);
-    assertNull(getResourceManagerImpl().convertVersion(r));
-  }
-
-  @Test
-  public void testConstructVersionHistoryForLastPublishedVersion() throws ParserConfigurationException, SAXException, IOException {
-    Resource r = new Resource();
-    r.setEmlVersion(new BigDecimal("4.0"));
-    r.setStatus(PublicationStatus.PUBLIC);
-    r.setRecordsPublished(100);
-    Date lastPublished = new Date();
-    r.setLastPublished(lastPublished);
-
-    VersionHistory history = getResourceManagerImpl().constructVersionHistoryForLastPublishedVersion(r);
-    assertNotNull(history);
-    assertEquals("4.0", history.getVersion());
-    assertEquals(lastPublished, history.getReleased());
-    assertEquals(PublicationStatus.PUBLIC, history.getPublicationStatus());
-    assertEquals(100, history.getRecordsPublished());
-
-    // properties not set
-    assertNull(history.getDoi());
-    assertNull(history.getStatus());
-    assertNull(history.getChangeSummary());
-    assertNull(history.getModifiedBy());
-
-    // next version?
-    assertEquals("4.1", r.getNextVersion().toPlainString());
-  }
-
-  /**
-   * Simulates what happens to a resource when upgrading an IPT to IPT v2.2:
-   * Ensure resource created using IPT v2.1 loads successfully.
-   * Specifically, it's important the version number gets converted from integer to major_version.minor_version format,
-   * the eml, rtf, and dwca versioned files get renamed using the major_version.minor_version format, and that the
-   * VersionHistory gets populated with the last published version.
-   */
-  @Test
-  public void testLoadPre2Point2Resource()
-    throws ParserConfigurationException, SAXException, IOException, InvalidFilenameException, ImportException,
-    AlreadyExistingException {
-    // create new resource from configuration file (resource.xml) that does not have version history
-    File resourceXML = FileUtils.getClasspathFile("resources/res1/resource_v1_1.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(resourceXML);
-
-    // mock returning eml-19.xml in temp directory
-    File eml = File.createTempFile("eml-19", ".xml", mockedDataDir.tmpDir());
-    when(mockedDataDir.resourceEmlFile(resourceDir.getName(), new BigDecimal("19"))).thenReturn(eml);
-
-    // mock returning eml-19.0.xml in temp directory, that doesn't exist!
-    File emlNew = new File(eml.getParentFile(), "eml-19.0.xml");
-    assertFalse(emlNew.exists());
-    when(mockedDataDir.resourceEmlFile(resourceDir.getName(), new BigDecimal("19.0"))).thenReturn(emlNew);
-
-    // mock returning res1-19.rtf in temp directory
-    File rtf = File.createTempFile("res1-19", ".rtf", mockedDataDir.tmpDir());
-    when(mockedDataDir.resourceRtfFile(resourceDir.getName(), new BigDecimal("19"))).thenReturn(rtf);
-
-    // mock returning res1-19.0.rtf in temp directory, that doesn't exist!
-    File rtfNew = new File(eml.getParentFile(), "res1-19.0.rtf");
-    assertFalse(rtfNew.exists());
-    when(mockedDataDir.resourceRtfFile(resourceDir.getName(), new BigDecimal("19.0"))).thenReturn(rtfNew);
-
-    // mock returning dwca-19.zip in temp directory
-    File dwca = File.createTempFile("dwca-19", ".zip", mockedDataDir.tmpDir());
-    when(mockedDataDir.resourceDwcaFile(resourceDir.getName(), new BigDecimal("19"))).thenReturn(dwca);
-
-    // mock returning dwca-19.0.zip in temp directory
-    File dwcaNew = new File(dwca.getParentFile(), "dwca-19.0.zip");
-    assertFalse(dwcaNew.exists());
-    when(mockedDataDir.resourceDwcaFile(resourceDir.getName(), new BigDecimal("19.0"))).thenReturn(dwcaNew);
-
-    ResourceManagerImpl resourceManager = getResourceManagerImpl();
-
-    Resource loaded = resourceManager.loadFromDir(resourceDir, creator);
-    assertEquals("19.0", loaded.getEmlVersion().toPlainString());
-    assertEquals(1, loaded.getVersionHistory().size());
-    assertEquals(IdentifierStatus.UNRESERVED, loaded.getIdentifierStatus());
-
-    // assert files exist now
-    assertTrue(emlNew.exists());
-    assertTrue(rtfNew.exists());
-    assertTrue(dwcaNew.exists());
-
-    // next version?
-    assertEquals("19.1", loaded.getNextVersion().toPlainString());
-    // creator populated
-    assertNotNull(loaded.getCreator());
-    assertEquals(creator, loaded.getCreator());
-  }
-
-  @Test
-  public void testRemoveArchiveVersion() throws IOException, ParserConfigurationException, SAXException {
-    File dwca60 = new File(resourceDir, resource.getShortname() + "/" + "dwca-60.0.zip");
-    assertFalse(dwca60.exists());
-
-    File zippedResourceFolder = FileUtils.getClasspathFile("resources/res1.zip");
-    org.apache.commons.io.FileUtils.copyFile(zippedResourceFolder, dwca60);
-    assertTrue(dwca60.exists());
-
-    when(mockedDataDir.resourceDwcaFile("res2", new BigDecimal("60.0"))).thenReturn(dwca60);
-
-    getResourceManagerImpl().removeArchiveVersion(resource.getShortname(), new BigDecimal("60.0"));
-  }
-
-  /**
-   * Test trying to restore last published version works.
-   * Test starts by configuring a resource that is in middle of publishing version 3.1: the eml-3.1.xml,
-   * and shortname-3.1.rtf have been written.
-   * TODO: test resource with persisted dwca files
-   */
-  @Test
-  public void testRestoreVersion()
-    throws ParserConfigurationException, SAXException, IOException, AlreadyExistingException, ImportException,
-    InvalidFilenameException {
-    // create instance of manager
-    ResourceManagerImpl resourceManager = getResourceManagerImpl();
-    // prepare resource
-    Resource resource = getNonRegisteredMetadataOnlyResource();
-
-    // add versionHistory for version 2.0
-    Date released20 = new Date();
-    VersionHistory history20 =
-      new VersionHistory(new BigDecimal("2.0"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history20.setModifiedBy(resource.getModifier());
-    history20.setDoi(null);
-    history20.setStatus(IdentifierStatus.UNAVAILABLE);
-    history20.setReleased(released20);
-    history20.setRecordsPublished(100);
-    resource.addVersionHistory(history20);
-
-    // add versionHistory for version 3.0
-    Date released30 = new Date();
-    VersionHistory history30 =
-      new VersionHistory(new BigDecimal("3.0"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history30.setModifiedBy(resource.getModifier());
-    history30.setDoi(null);
-    history30.setStatus(IdentifierStatus.UNAVAILABLE);
-    history30.setReleased(released30);
-    history30.setRecordsPublished(200);
-    resource.addVersionHistory(history30);
-
-    // add versionHistory for version 3.1
-    DOI doi = DOIUtils.mintDOI(DOIRegistrationAgency.DATACITE, Constants.TEST_DOI_PREFIX);
-    VersionHistory history31 =
-      new VersionHistory(new BigDecimal("3.1"), resource.getLastPublished(), PublicationStatus.PUBLIC);
-    history31.setModifiedBy(resource.getModifier());
-    history31.setDoi(doi);
-    history31.setStatus(IdentifierStatus.PUBLIC_PENDING_PUBLICATION);
-    history31.setRecordsPublished(400);
-    resource.addVersionHistory(history31);
-
-    // configure resource to reflect it is in middle of publishing version 3.1
-    resource.setIdentifierStatus(IdentifierStatus.PUBLIC_PENDING_PUBLICATION);
-    resource.setDoi(doi);
-    resource.setStatus(PublicationStatus.PUBLIC);
-    resource.setEmlVersion(new BigDecimal("3.1"));
-    resource.setLastPublished(released30);
-    resource.setRecordsPublished(400);
-
-    // make some assertions
-    assertEquals(new BigDecimal("3.1"), resource.getEml().getEmlVersion());
-    assertEquals(new BigDecimal("3.0"), resource.getLastPublishedVersionsVersion());
-    assertEquals(released30, resource.getLastPublished());
-    assertEquals(400, resource.getRecordsPublished());
-
-    File emlFile31 = mockedDataDir.resourceEmlFile(resource.getShortname(), new BigDecimal("3.1"));
-    assertTrue(emlFile31.exists());
-    File rtfFile31 = mockedDataDir.resourceRtfFile(resource.getShortname(), new BigDecimal("3.1"));
-    assertTrue(rtfFile31.exists());
-
-    // publish, will try to update DOI, triggering exception
-    resourceManager.restoreVersion(resource, new BigDecimal("3.1"), baseAction);
-
-    // make some assertions
-    assertFalse(emlFile31.exists());
-    assertFalse(rtfFile31.exists());
-    assertEquals(200, resource.getRecordsPublished());
-    assertEquals(new BigDecimal("3.0"), resource.getEmlVersion());
-    assertEquals(released30, resource.getLastPublished());
-    assertEquals(new BigDecimal("2.0"), resource.getReplacedEmlVersion());
-  }
-
-  @Test
-  public void testDeleteDirectoryContainingSingleFile() throws IOException, ParserConfigurationException, SAXException {
-    // mock resource directory with single file
-    File resourceDir = FileUtils.createTempDir();
-    assertTrue(resourceDir.isDirectory());
-    File emlFile = new File(resourceDir, "eml.xml");
-    assertTrue(emlFile.createNewFile());
-    getResourceManagerImpl().deleteDirectoryContainingSingleFile(emlFile);
-    // ensure method deleted resource directory and its file
-    assertFalse(resourceDir.exists());
-    assertFalse(emlFile.exists());
-
-    // mock another resource directory with two files
-    resourceDir = FileUtils.createTempDir();
-    assertTrue(resourceDir.isDirectory());
-    emlFile = new File(resourceDir, "eml.xml");
-    assertTrue(emlFile.createNewFile());
-    File metaFile = new File(resourceDir, "meta.xml");
-    assertTrue(metaFile.createNewFile());
-    getResourceManagerImpl().deleteDirectoryContainingSingleFile(emlFile);
-    // ensure method didn't delete resource directory and its files
-    assertTrue(resourceDir.exists());
-    assertTrue(emlFile.exists());
-    assertTrue(metaFile.exists());
-  }
-
-
-  /**
-   * Ensure that the RSS feed does not return public but unpublished resources.
-   */
-  @Test
-  public void testLatest() throws IOException, SAXException, ParserConfigurationException, AlreadyExistingException {
-
-    ResourceManagerImpl manager = getResourceManagerImpl();
-
-    // public but not yet published
-    Resource resource = manager.create("test", null, creator);
-    VersionHistory version1 = new VersionHistory(new BigDecimal("1.0"), PublicationStatus.PUBLIC);
-    version1.setReleased(null);
-    resource.addVersionHistory(version1);
-    assertEquals(manager.latest(1, 25).size(), 0);
-
-    // public and published
-    version1.setReleased(new Date());
-    assertEquals(manager.latest(1, 25).size(), 1);
-
-    // private but not yet published
-    VersionHistory version2 = new VersionHistory(new BigDecimal("2.0"), PublicationStatus.PRIVATE);
-    version2.setReleased(null);
-    resource.addVersionHistory(version2);
-    assertEquals(manager.latest(1, 25).size(), 1);
-
-    // private and published
-    version2.setReleased(new Date());
-    assertEquals(manager.latest(1, 25).size(), 0);
-
-  }
-
-  @Test
-  public void testLoad() throws ParserConfigurationException, SAXException, IOException {
-    ResourceManagerImpl manager = getResourceManagerImpl();
-    // mock finding resource.xml file
-    File resourceXML = FileUtils.getClasspathFile("resources/res1/resource.xml");
-    when(mockedDataDir.resourceFile(anyString(), anyString())).thenReturn(resourceXML);
-
-    // construct resource directory with a few resources
-    File resourceDirectory = FileUtils.createTempDir();
-    assertTrue(resourceDirectory.exists());
-
-    // valid resource
-    File res1 = new File (resourceDirectory, "res1");
-    res1.mkdir();
-    File eml = new File (res1, "eml.xml");
-    eml.createNewFile();
-    File cfg = new File (res1, "resource.xml");
-    cfg.createNewFile();
-    assertTrue(res1.exists());
-    assertTrue(eml.exists());
-    assertTrue(cfg.exists());
-    assertEquals(2, res1.listFiles().length);
-
-    // invalid resource
-    File res2 = new File (resourceDirectory, "res2");
-    res2.mkdir();
-    File eml2 = new File (res2, "eml.xml");
-    eml2.createNewFile();
-    assertTrue(res2.exists());
-    assertTrue(eml2.exists());
-    assertEquals(1, res2.listFiles().length);
-
-    // invalid resource
-    File res3 = new File (resourceDirectory, "res3");
-    res3.mkdir();
-    File cfg3 = new File (res3, "resource.xml");
-    cfg3.createNewFile();
-    assertTrue(res3.exists());
-    assertTrue(cfg3.exists());
-    assertEquals(1, res3.listFiles().length);
-
-    // empty resource directory
-    File res4 = new File (resourceDirectory, "res4");
-    res4.mkdir();
-    assertEquals(0, res4.listFiles().length);
-
-    // valid resource
-    File res5 = new File (resourceDirectory, "res5");
-    res5.mkdir();
-    File cfg5 = new File (res5, "resource.xml");
-    cfg5.createNewFile();
-    File eml5 = new File (res5, "eml.xml");
-    eml5.createNewFile();
-    assertTrue(res5.exists());
-    assertTrue(cfg5.exists());
-    assertTrue(eml5.exists());
-    assertEquals(2, res5.listFiles().length);
-
-    assertEquals(5, resourceDirectory.listFiles().length);
-
-    // load resource, ensure invalid and empty directories are cleaned up
-    manager.load(resourceDirectory, creator);
-    assertEquals(2, resourceDirectory.listFiles().length);
-    Set<String> mySet = new HashSet<String>(Arrays.asList(resourceDirectory.list()));
-    assertTrue("res1", mySet.contains("res1"));
-    assertTrue("res5", mySet.contains("res5"));
   }
 }

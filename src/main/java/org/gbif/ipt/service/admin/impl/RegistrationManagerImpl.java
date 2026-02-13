@@ -1,9 +1,5 @@
 package org.gbif.ipt.service.admin.impl;
 
-import org.gbif.doi.service.DoiService;
-import org.gbif.doi.service.ServiceConfig;
-import org.gbif.doi.service.datacite.DataCiteService;
-import org.gbif.doi.service.ezid.EzidService;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.DataDir;
 import org.gbif.ipt.model.Ipt;
@@ -14,7 +10,6 @@ import org.gbif.ipt.model.converter.PasswordConverter;
 import org.gbif.ipt.model.legacy.LegacyIpt;
 import org.gbif.ipt.model.legacy.LegacyOrganisation;
 import org.gbif.ipt.model.legacy.LegacyRegistration;
-import org.gbif.ipt.model.voc.DOIRegistrationAgency;
 import org.gbif.ipt.service.AlreadyExistingException;
 import org.gbif.ipt.service.BaseManager;
 import org.gbif.ipt.service.DeletionNotAllowedException;
@@ -39,8 +34,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.SortedMap;
-import java.util.TreeMap;
 import java.util.UUID;
 
 import com.google.common.base.Strings;
@@ -49,13 +42,9 @@ import com.google.common.io.Closer;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.thoughtworks.xstream.XStream;
-import org.apache.http.impl.client.DefaultHttpClient;
-import org.apache.log4j.Logger;
 
 @Singleton
 public class RegistrationManagerImpl extends BaseManager implements RegistrationManager {
-
-  private static final Logger LOG = Logger.getLogger(RegistrationManagerImpl.class);
 
   private static final Comparator<Organisation> ORG_BY_NAME_ORD = new Comparator<Organisation>() {
 
@@ -71,78 +60,24 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
   private final XStream xstreamV2 = new XStream();
   private ResourceManager resourceManager;
   private RegistryManager registryManager;
-  private DefaultHttpClient client;
 
 
   @Inject
   public RegistrationManagerImpl(AppConfig cfg, DataDir dataDir, ResourceManager resourceManager,
-    RegistryManager registryManager, PasswordConverter passwordConverter, DefaultHttpClient client) {
+    RegistryManager registryManager, PasswordConverter passwordConverter) {
     super(cfg, dataDir);
     this.resourceManager = resourceManager;
     defineXstreamMappingV1();
     defineXstreamMappingV2(passwordConverter);
     this.registryManager = registryManager;
-    this.client = client;
   }
 
-  public Organisation addAssociatedOrganisation(Organisation organisation)
-    throws AlreadyExistingException, InvalidConfigException {
+  public Organisation addAssociatedOrganisation(Organisation organisation) throws AlreadyExistingException {
     if (organisation != null) {
-
-      // ensure max 1 DOI account is activated in the IPT
-      if (organisation.isAgencyAccountPrimary() && findPrimaryDoiAgencyAccount() != null && !organisation.getKey()
-        .equals(findPrimaryDoiAgencyAccount().getKey())) {
-        throw new InvalidConfigException(TYPE.REGISTRATION_BAD_CONFIG,
-          "Multiple DOI accounts activated in registration information - only one is allowed.");
-      }
-
-      log.debug("Adding/updating associated organisation " + organisation.getKey() + " - " + organisation.getName());
+      log.debug("Adding associated organisation " + organisation.getKey() + " - " + organisation.getName());
       registration.getAssociatedOrganisations().put(organisation.getKey().toString(), organisation);
     }
     return organisation;
-  }
-
-  /**
-   * Find the organisation associated to the IPT that has a DOI agency account that has been activated. This
-   * organisation's DOI agency account has been chosen as the only account used to register DOIs for
-   * datasets.
-   *
-   * @return organisation with activated DOI agency account if found, null otherwise
-   */
-  public Organisation findPrimaryDoiAgencyAccount() {
-    for (Organisation organisation : registration.getAssociatedOrganisations().values()) {
-      if (organisation.isAgencyAccountPrimary()) {
-        return organisation;
-      }
-    }
-    return null;
-  }
-
-  public DoiService getDoiService() throws InvalidConfigException {
-    Organisation organisation = findPrimaryDoiAgencyAccount();
-    if (organisation != null) {
-      String username = organisation.getAgencyAccountUsername();
-      String password = organisation.getAgencyAccountPassword();
-      DOIRegistrationAgency agency = organisation.getDoiRegistrationAgency();
-
-      if (!Strings.isNullOrEmpty(username) && !Strings.isNullOrEmpty(password) && agency != null) {
-        ServiceConfig cfg = new ServiceConfig(username, password);
-        if (agency.equals(DOIRegistrationAgency.DATACITE)) {
-          return new DataCiteService(client, cfg);
-        } else if (agency.equals(DOIRegistrationAgency.EZID)) {
-          return new EzidService(client, cfg);
-        } else {
-          throw new InvalidConfigException(TYPE.REGISTRATION_BAD_CONFIG,
-            "DOI agency for " + organisation.getName() + " is not recognized: " + agency.toString());
-        }
-      } else {
-        throw new InvalidConfigException(TYPE.REGISTRATION_BAD_CONFIG,
-          "DOI agency account for " + organisation.getName() + " is missing information!");
-      }
-    } else {
-      LOG.debug("No DOI agency account has been added and activated yet to this IPT.");
-    }
-    return null;
   }
 
   public Organisation addHostingOrganisation(Organisation organisation) {
@@ -174,9 +109,7 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
     if (ipt != null) {
       i = new Ipt();
       String key = (ipt.getKey() == null) ? null : ipt.getKey().toString();
-      if (key != null) {
-        i.setKey(key);
-      }
+      i.setKey(key);
       i.setDescription(Strings.emptyToNull(ipt.getDescription()));
       i.setWsPassword(Strings.emptyToNull(ipt.getWsPassword()));
       i.setName(Strings.emptyToNull(ipt.getName()));
@@ -209,9 +142,7 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
     if (organisation != null) {
       o = new Organisation();
       String key = (organisation.getKey() == null) ? null : organisation.getKey().toString();
-      if (key != null) {
-        o.setKey(key);
-      }
+      o.setKey(key);
       o.setName(organisation.getName());
       o.setAlias(organisation.getAlias());
       o.setCanHost(organisation.isCanHost());
@@ -245,16 +176,11 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
   public Organisation delete(String key) throws DeletionNotAllowedException {
     Organisation org = get(key);
     if (org != null) {
+      // Check whether the organisation does not have any resources associated
       for (Resource resource : resourceManager.list()) {
-        // Ensure the organisation is not associated to any registered resources
         if (resource.getOrganisation() != null && resource.getOrganisation().equals(org)) {
           throw new DeletionNotAllowedException(Reason.RESOURCE_REGISTERED_WITH_ORGANISATION,
             "Resource " + resource.getShortname() + " associated with organisation");
-        }
-        // Ensure the organisation is not associated to any resources with registered DOIs
-        else if (resource.getDoiOrganisationKey() != null && resource.getDoiOrganisationKey().equals(org.getKey())) {
-          throw new DeletionNotAllowedException(Reason.RESOURCE_DOI_REGISTERED_WITH_ORGANISATION,
-            "Resource " + resource.getShortname() + " has DOI associated with organisation");
         }
       }
       // Check that the organization is not the hosting organization (IPT is not registered against the organization)
@@ -292,8 +218,8 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
 
   public List<Organisation> list() {
     List<Organisation> organisationList = new ArrayList<Organisation>();
-    for (Organisation organisation : Ordering.from(ORG_BY_NAME_ORD)
-      .sortedCopy(registration.getAssociatedOrganisations().values())) {
+    for (Organisation organisation : Ordering.from(ORG_BY_NAME_ORD).sortedCopy(
+      registration.getAssociatedOrganisations().values())) {
       if (organisation.isCanHost()) {
         organisationList.add(organisation);
       }
@@ -339,7 +265,7 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
 
     } catch (FileNotFoundException e) {
       log.warn("Registration information not existing, " + PERSISTENCE_FILE_V2
-               + " file missing  (This is normal when IPT is not registered yet)");
+        + " file missing  (This is normal when IPT is not registered yet)");
     } catch (ClassNotFoundException e) {
       log.error(e.getMessage(), e);
     } catch (IOException e) {
@@ -357,42 +283,10 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
     updateAssociatedOrganisationsMetadata();
   }
 
-  public Organisation getFromDisk(String key) {
-    Closer closer = Closer.create();
-    SortedMap<String, Organisation> associatedOrganisations = new TreeMap<String, Organisation>();
-    try {
-      Reader registrationReader = FileUtils.getUtf8Reader(dataDir.configFile(PERSISTENCE_FILE_V2));
-      ObjectInputStream in = closer.register(xstreamV2.createObjectInputStream(registrationReader));
-      in.readObject(); // skip over Registration block
-      // now parse the associated organisations
-      while (true) {
-        try {
-          Organisation org = (Organisation) in.readObject();
-          associatedOrganisations.put(org.getKey().toString(), org);
-        } catch (EOFException e) {
-          // end of file, expected exception!
-          break;
-        }
-      }
-    } catch (ClassNotFoundException e) {
-      log.error(e.getMessage(), e);
-    } catch (IOException e) {
-      log.error(e.getMessage(), e);
-      throw new InvalidConfigException(TYPE.REGISTRATION_CONFIG, "Couldnt read registration info: " + e.getMessage());
-    } finally {
-      try {
-        closer.close();
-      } catch (IOException e) {
-      }
-    }
-    // return the organisation requested
-    return associatedOrganisations.get(key);
-  }
-
   public void encryptRegistration() throws InvalidConfigException {
     Closer closer = Closer.create();
     File registrationV1 = dataDir.configFile(PERSISTENCE_FILE_V1);
-    if (registrationV1.exists()) {
+    if (registrationV1.exists())  {
       try {
         Reader registrationReader = FileUtils.getUtf8Reader(registrationV1);
         ObjectInputStream in = closer.register(xstreamV1.createObjectInputStream(registrationReader));
@@ -464,21 +358,19 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
    */
   private void updateAssociatedOrganisationsMetadata() {
     try {
-      // 1. update associated organisations' metadata
+      // 1. check associated Organisations
       for (Map.Entry<String, Organisation> entry : registration.getAssociatedOrganisations().entrySet()) {
-        Organisation o = entry.getValue();
-        updateOrganisationMetadata(o);
-        // replace organisation in list of associated organisations now
-        registration.getAssociatedOrganisations().put(entry.getKey(), o);
+        // search for that particular organisation, has the name changed?
+        updateOrganisationMetadata(entry.getValue());
       }
 
-      // 2. update hosting organisation's metadata
+      // 2. check hosting Organisation - IPT Organisation
       Organisation hostingOrganisation = registration.getHostingOrganisation();
       if (hostingOrganisation != null) {
         updateOrganisationMetadata(hostingOrganisation);
       }
 
-      // ensure changes are persisted to registration2.xml
+      // ensure changes are persisted to registration.xml
       save();
     } catch (IOException e) {
       log.error("A problem occurred saving ");
@@ -487,8 +379,8 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
 
   /**
    * For a single organization, update its metadata. Only updates the metadata for an organisation coming from the
-   * registry, not the metadata set by the IPT administrator like can host data, DOI configuration, etc.
-   *
+   * registry, not the metadata set by the IPT administrator like can host data, etc.
+   * 
    * @param organisation Organisation
    */
   private void updateOrganisationMetadata(Organisation organisation) {
@@ -505,7 +397,7 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
         String oName = Strings.emptyToNull(o.getName());
 
         // sanity check - only the key must be exactly the same, and at least the name must not be null
-        if (oKey != null && oKey.equalsIgnoreCase(key) && oName != null) {
+        if (oKey != null && oKey.equalsIgnoreCase(key) && oName != null ) {
           // organisation
           organisation.setName(oName);
           organisation.setDescription(Strings.emptyToNull(o.getDescription()));
@@ -523,6 +415,8 @@ public class RegistrationManagerImpl extends BaseManager implements Registration
           organisation.setPrimaryContactEmail(Strings.emptyToNull(o.getPrimaryContactEmail()));
           organisation.setPrimaryContactPhone(Strings.emptyToNull(o.getPrimaryContactPhone()));
           organisation.setPrimaryContactType(Strings.emptyToNull(o.getPrimaryContactType()));
+          // replace organisation in list of associated organisations now
+          registration.getAssociatedOrganisations().put(key, organisation);
           log.debug("Organisation (" + key + ") updated with latest metadata from Registry");
         } else {
           log.debug("Update of organisation failed: organisation retrieved from Registry was missing name");

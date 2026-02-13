@@ -128,10 +128,6 @@ public class ConfigAction extends POSTAction {
         session.remove(Constants.SESSION_USER);
         if (URLUtils.isLocalhost(burl)) {
           addActionWarning(getText("admin.config.error.localhostURL"));
-        } else if (URLUtils.isHostName(burl)) {
-          // warn the base URL is same as machine name so user checks it is visible on the Internet
-          log.info("Machine name used in base URL");
-          addActionWarning(getText("admin.config.baseUrl.sameHostName"));
         }
         baseUrlChanged = true;
       } catch (MalformedURLException e) {
@@ -173,11 +169,7 @@ public class ConfigAction extends POSTAction {
       try {
         configManager.setArchivalMode(archivalMode);
       } catch (InvalidConfigException e) {
-        if (e.getType() == InvalidConfigException.TYPE.DOI_REGISTRATION_ALREADY_ACTIVATED) {
-          addActionError(getText("admin.error.invalidConfiguration.doiAccount.activated"));
-        } else {
-          addActionError(getText("admin.config.archival.error"));
-        }
+        addActionError(getText("admin.config.archival.error"));
         return INPUT;
       }
     }

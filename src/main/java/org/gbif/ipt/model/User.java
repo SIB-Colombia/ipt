@@ -3,8 +3,6 @@ package org.gbif.ipt.model;
 import java.io.Serializable;
 import java.util.Date;
 
-import javax.validation.constraints.NotNull;
-
 import com.google.common.base.Objects;
 import org.apache.commons.lang3.StringUtils;
 
@@ -24,6 +22,9 @@ public class User implements Serializable, Cloneable {
   private String lastname;
   private Role role = Role.User;
   private Date lastLogin;
+  //New Fields
+  private String identification;
+  private String institution;
 
   @Override
   public Object clone() throws CloneNotSupportedException {
@@ -46,7 +47,6 @@ public class User implements Serializable, Cloneable {
     return equal(email, o.email);
   }
 
-  @NotNull
   public String getEmail() {
     return email;
   }
@@ -83,6 +83,22 @@ public class User implements Serializable, Cloneable {
 
   public Role getRole() {
     return role;
+  }
+  
+  public String getIdentification() {
+	  return identification;
+  }
+
+  public void setIdentification(String identification) {
+	  this.identification = identification;
+  }
+  
+  public String getInstitution() {
+		return institution;
+  }
+
+  public void setInstitution(String institution) {
+		this.institution = institution;
   }
 
   /**

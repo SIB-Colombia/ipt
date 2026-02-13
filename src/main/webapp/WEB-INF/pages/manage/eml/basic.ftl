@@ -1,12 +1,37 @@
- <#escape x as x?html>
+<#escape x as x?html>
 <#include "/WEB-INF/pages/inc/header.ftl">
-<#include "/WEB-INF/pages/macros/metadata.ftl"/>
 <title><@s.text name='manage.metadata.basic.title'/></title>
-<#include "/WEB-INF/pages/macros/metadata_agent.ftl"/>
- <script type="text/javascript" src="${baseURL}/js/jconfirmation.jquery.js"></script>
- <script type="text/javascript">
+<script type="text/javascript">
 	$(document).ready(function(){
-		initHelp();
+
+    $("#eml\\.contact\\.address\\.country").val("CO");
+    $("#eml\\.resourceCreator\\.address\\.country").val("CO");
+    $("#eml\\.metadataProvider\\.address\\.country").val("CO");
+	
+	<#if !resource.coreType??>
+      $("#resource\\.coreType").val("occurrence");
+      $('#resource\\.subtype >option').remove();
+                var list=getList("${occurrenceSubtypesMap}");
+                $.each(list, function(key, value) {
+                  $('#resource\\.subtype').append('<option value="'+key+'">'+value+'</option>');
+                });
+                $("#resource\\.subtype").val("observation").hide();
+    </#if>
+    
+    <#if !resource.subtype??>
+     $("#resource\\.subtype").val("specimen");
+    </#if>
+
+    $("#resource\\.coreType").hide().unwrap().hide();
+    $("#resource\\.subtype").hide().unwrap().hide();
+
+    $("#coreT > .infoImg").unwrap().hide();
+    $("#selectSubtypeDiv > .infoImg").unwrap().hide();
+
+    $("label[for='resource\\.coreType']").hide();
+    $("label[for='resource\\.subtype']").hide();
+    
+	initHelp();
       // Ensure core type cannot be changed once set (e.g., after core mapping is done)
 		 	var resourceType="${resource.coreType!}";
 		 	if(resourceType != "") {
@@ -14,9 +39,7 @@
           $("#resource\\.coreType").val('occurrence');
 				} else if (resourceType.toLowerCase() == "checklist") {
           $("#resource\\.coreType").val('checklist');
-				} else if (resourceType.toLowerCase() == "samplingevent") {
-            $("#resource\\.coreType").val('samplingevent');
-        } else if (resourceType.toLowerCase() == "other") {
+				} else if (resourceType.toLowerCase() == "other") {
             $("#resource\\.coreType").val('other');
         }
 			}
@@ -25,15 +48,6 @@
       var hasCore="${resourceHasCore!}";
       if (hasCore == "true") {
         $("#resource\\.coreType").attr('disabled','disabled');
-      }
-
-      // publishing organisation selection is only disabled, if resource has been registered with GBIF or assigned a DOI (no matter if it's reserved or public).
-      var isRegisteredWithGBIF="${resource.key!}";
-      var isAssignedDOI="${resource.doi!}";
-      if (isRegisteredWithGBIF != "") {
-          $("#id").attr('disabled','disabled');
-      } else if (isAssignedDOI != "") {
-          $("#id").attr('disabled','disabled');
       }
 
 			function getList(list){
@@ -68,10 +82,6 @@
                   $('#resource\\.subtype').append('<option value="'+key+'">'+value+'</option>');
                 });
               break;
-              case 'samplingevent':
-                $('#resource\\.subtype >option').remove();
-                $('#resource\\.subtype').append('<option value="">No subtype</option>');
-              break;
               case 'other':
                 $('#resource\\.subtype >option').remove();
                 $('#resource\\.subtype').append('<option value="">No subtype</option>');
@@ -83,46 +93,36 @@
 		        }
 			});
 
-      // Here down: related to intellectual rights
-      function exists(value) {
-          return (typeof value != 'undefined' && value);
-      };
-
-      if (exists("${eml.intellectualRights!}")) {
-          $("#intellectualRightsDiv").show();
-      } else {
-          $("#intellectualRights").val('');
-          $("#intellectualRightsDiv").hide();
-      }
-
-      $("#eml\\.intellectualRights\\.license").change(function() {
-          $('.confirm').unbind('click');
-
-          var nameRights=$("#eml\\.intellectualRights\\.license").val();
-          $("#eml\\.intellectualRights\\.license").val(nameRights);
-
-          if(nameRights) {
-
-              var licenseText=$("input:text#" + nameRights).val();
-
-              if (licenseText) {
-                  $("#intellectualRightsDiv").html(licenseText);
-                  $("#intellectualRightsDiv").show();
-                  $("#intellectualRights").val(licenseText);
-                  $("#eml\\.intellectualRights").val(licenseText);
-
-                  $("#disclaimerRigths").css('display', '');
-              }
-
-          } else {
-              $("#intellectualRightsDiv").html('');
-              $("#intellectualRightsDiv").hide();
-
-              $("#intellectualRights").val('');
-              $("#disclaimerRigths").css('display', 'none');
-              $("#eml\\.intellectualRights").val('');
-          }
-      });// end intellectual rights
+		$("#copyDetails").click(function(event) {
+			event.preventDefault();
+			$("#eml\\.resourceCreator\\.firstName").attr("value", $("#eml\\.contact\\.firstName").attr("value"));
+			$("#eml\\.resourceCreator\\.lastName").attr("value", $("#eml\\.contact\\.lastName").attr("value"));
+			$("#eml\\.resourceCreator\\.position").attr("value", $("#eml\\.contact\\.position").attr("value"));
+			$("#eml\\.resourceCreator\\.organisation").attr("value", $("#eml\\.contact\\.organisation").attr("value"));
+			$("#eml\\.resourceCreator\\.address\\.address").attr("value", $("#eml\\.contact\\.address\\.address").attr("value"));
+			$("#eml\\.resourceCreator\\.address\\.city").attr("value", $("#eml\\.contact\\.address\\.city").attr("value"));
+			$("#eml\\.resourceCreator\\.address\\.province").attr("value", $("#eml\\.contact\\.address\\.province").attr("value"));
+			$("#eml\\.resourceCreator\\.address\\.postalCode").attr("value", $("#eml\\.contact\\.address\\.postalCode").attr("value"));
+			$("#eml\\.resourceCreator\\.address\\.country").attr("value", $("#eml\\.contact\\.address\\.country").attr("value"));
+			$("#eml\\.resourceCreator\\.phone").attr("value", $("#eml\\.contact\\.phone").attr("value"));
+			$("#eml\\.resourceCreator\\.email").attr("value", $("#eml\\.contact\\.email").attr("value"));
+			$("#eml\\.resourceCreator\\.homepage").attr("value", $("#eml\\.contact\\.homepage").attr("value"));
+		});
+		$("#copyDetails2").click(function(event) {
+			event.preventDefault();
+			$("#eml\\.metadataProvider\\.firstName").attr("value", $("#eml\\.contact\\.firstName").attr("value"));
+			$("#eml\\.metadataProvider\\.lastName").attr("value", $("#eml\\.contact\\.lastName").attr("value"));
+			$("#eml\\.metadataProvider\\.position").attr("value", $("#eml\\.contact\\.position").attr("value"));
+			$("#eml\\.metadataProvider\\.organisation").attr("value", $("#eml\\.contact\\.organisation").attr("value"));
+			$("#eml\\.metadataProvider\\.address\\.address").attr("value", $("#eml\\.contact\\.address\\.address").attr("value"));
+			$("#eml\\.metadataProvider\\.address\\.city").attr("value", $("#eml\\.contact\\.address\\.city").attr("value"));
+			$("#eml\\.metadataProvider\\.address\\.province").attr("value", $("#eml\\.contact\\.address\\.province").attr("value"));
+			$("#eml\\.metadataProvider\\.address\\.postalCode").attr("value", $("#eml\\.contact\\.address\\.postalCode").attr("value"));
+			$("#eml\\.metadataProvider\\.address\\.country").attr("value", $("#eml\\.contact\\.address\\.country").attr("value"));
+			$("#eml\\.metadataProvider\\.phone").attr("value", $("#eml\\.contact\\.phone").attr("value"));
+			$("#eml\\.metadataProvider\\.email").attr("value", $("#eml\\.contact\\.email").attr("value"));
+			$("#eml\\.metadataProvider\\.homepage").attr("value", $("#eml\\.contact\\.homepage").attr("value"));
+		});
 	});
 
 </script>
@@ -134,469 +134,159 @@
 <h1><span class="superscript"><@s.text name='manage.overview.title.label'/></span>
     <a class="tooltip" href="resource.do?r=${resource.shortname}" title="${resource.title!resource.shortname}">${resource.title!resource.shortname}</a>
 </h1>
-<div class="grid_17 suffix_1">
-<h2 class="subTitle"><@s.text name='manage.metadata.basic.title'/></h2>
+<div class="">
+
     <form class="topForm" action="metadata-${section}.do" method="post">
+    <h2 class="subTitle"><@s.text name='manage.metadata.basic.title'/></h2>
     <p><@s.text name="manage.metadata.basic.required.message" /></p>
-  	<@input name="eml.title" requiredField=true />
-
-    <div class="third_block clearfix">
-
-        <div class="column_third">
-          <@select name="eml.metadataLanguage" help="i18n" options=languages value="${metadataLanguageIso3!'eng'}" requiredField=true />
-        </div>
-
-        <div  class="column_third grouped">
-          <@select name="resource.coreType" i18nkey="resource.coreType" help="i18n" options=types value="${resource.coreType!''}" requiredField=true />
-        </div>
-
-        <div class="column_third">
-          <#if resource.organisation??>
-            <@select name="id" i18nkey="eml.publishingOrganisation" help="i18n" options=organisations value="${resource.organisation.key!''}" requiredField=true />
-          <#else>
-            <@select name="id" i18nkey="eml.publishingOrganisation" help="i18n" options=organisations requiredField=true />
-          </#if>
-        </div>
-
-        <div class="column_third">
-          <@select name="eml.language" help="i18n" options=languages value="${languageIso3!'eng'}" requiredField=true />
-        </div>
-
-        <div id="selectSubtypeDiv" class="column_third grouped">
-          <@select name="resource.subtype" i18nkey="resource.subtype" help="i18n" options=listSubtypes value="${resource.subtype!''}" />
-        </div>
-
-        <div class="column_third">
-            <@select name="eml.updateFrequency" i18nkey="eml.updateFrequency" help="i18n" options=frequencies value="${eml.updateFrequency.identifier!'unkown'}" requiredField=true />
-        </div>
-
-    </div>
-
-    <!-- Intellectual Rights -->
-    <div class="twenty_top">
-      <@select name="eml.intellectualRights.license" i18nkey="eml.intellectualRights.license" help="i18n" options=licenses value="${licenseKeySelected!}" requiredField=true/>
-
-        <div id="intellectualRightsDiv" class="howtocite">
-          <@licenseLogoClass eml.intellectualRights!/>
-          <#noescape>${eml.intellectualRights!}</#noescape>
-        </div>
-        <!-- internal parameter -->
-        <input id="eml.intellectualRights" name="eml.intellectualRights" type="hidden" value="${eml.intellectualRights!}" />
-
-        <!-- Hidden inputs storing license texts used in populating ipr textarea when a different license gets selected -->
-      <#list licenseTexts?keys as k>
-          <input type="text" id="${k}" value="${licenseTexts[k]}" style="display: none"/>
-      </#list>
-
-        <div id='disclaimerRigths' style='display: none'>
-            <p><@s.text name='eml.intellectualRights.license.disclaimer'/></p>
-        </div>
-    </div>
-
-        <!-- Descriptions, broken into one or more paragraphs -->
-        <div class="listBlock grid_17 suffix_1">
-          <@textinline name="eml.description" help="i18n" requiredField=true/>
-            <div id="items">
-              <#list eml.description as item>
-                  <div id="item-${item_index}" class="item paragraphk">
-                    <div class="halfcolumn">&nbsp;</div>
-                    <div class="halfcolumn">
-                      <a id="removeLink-${item_index}" class="removeLink" href="">[ <@s.text name='manage.metadata.removethis'/> <@s.text name='eml.description.item'/> ]</a>
-                    </div>
-                    <@simpleText name="eml.description[${item_index}]" requiredField=true/>
-                  </div>
-              </#list>
-            </div>
-            <div class="addNew"><a id="plus" href="">[ <@s.text name='manage.metadata.addnew'/> <@s.text name='eml.description.item'/> ]</a></div>
-        </div>
-
-        <div id="baseItem" class="item" style="display:none;">
-            <div class="halfcolumn">&nbsp;</div>
-            <div class="halfcolumn">
-                <a id="removeLink" class="removeLink" href="">[ <@s.text name='manage.metadata.removethis'/> <@s.text name='eml.description.item'/> ]</a>
-            </div>
-          <@simpleText name=""/>
-        </div>
-
-    <!-- retrieve some link names one time -->
-      <#assign copyLink><@s.text name="eml.resourceCreator.copyLink"/></#assign>
-      <#assign removeContactLink><@s.text name='manage.metadata.removethis'/> <@s.text name='eml.contact'/></#assign>
-      <#assign removeCreatorLink><@s.text name='manage.metadata.removethis'/> <@s.text name='portal.resource.creator'/></#assign>
-      <#assign removeMetadataProviderLink><@s.text name='manage.metadata.removethis'/> <@s.text name='eml.metadataProvider'/></#assign>
-      <#assign addContactLink><@s.text name='manage.metadata.addnew'/> <@s.text name='eml.contact'/></#assign>
-      <#assign addCreatorLink><@s.text name='manage.metadata.addnew'/> <@s.text name='portal.resource.creator'/></#assign>
-      <#assign addMetadataProviderLink><@s.text name='manage.metadata.addnew'/> <@s.text name='eml.metadataProvider'/></#assign>
-
-  	<!-- Resource Contacts -->
-  	<div class="listBlock grid_17 suffix_1">
-      <@textinline name="eml.contact.plural" help="i18n" requiredField=true/>
-      <div id="contact-items">
-        <#list eml.contacts as contact>
-          <div id="contact-item-${contact_index}" class="item clearfix">
-              <div class="columnLinks">
-                <!-- Do not show copy-from-resource-contact link for for first contact -->
-                <div class="halfcolumn">&nbsp;</div>
-                <div class="halfcolumn">
-                  <a id="contact-removeLink-${contact_index}" class="removeContactLink" href="">[ ${removeContactLink?lower_case?cap_first} ]</a>
-                </div>
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].firstName" i18nkey="eml.contact.firstName"/>
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].lastName" i18nkey="eml.contact.lastName" requiredField=true/>
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].position" i18nkey="eml.contact.position" requiredField=true />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].organisation" i18nkey="eml.contact.organisation" requiredField=true />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].address.address" i18nkey="eml.contact.address.address" />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].address.city" i18nkey="eml.contact.address.city" />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].address.province" i18nkey="eml.contact.address.province" />
-              </div>
-              <div class="halfcolumn countryList">
-                <@select name="eml.contacts[${contact_index}].address.country" help="i18n" options=countries i18nkey="eml.contact.address.country" value="${eml.contacts[contact_index].address.country!}"/>
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].address.postalCode" i18nkey="eml.contact.address.postalCode" />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].phone" i18nkey="eml.contact.phone" />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].email" i18nkey="eml.contact.email" />
-              </div>
-              <div class="halfcolumn">
-                <@input name="eml.contacts[${contact_index}].homepage" i18nkey="eml.contact.homepage" />
-              </div>
-              <div class="halfcolumn">
-                <#if eml.contacts[contact_index].userIds[0]??>
-                  <@select name="eml.contacts[${contact_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value="${eml.contacts[contact_index].userIds[0].directory!}"/>
-                <#else>
-                  <@select name="eml.contacts[${contact_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value=""/>
-                </#if>
-              </div>
-              <div class="halfcolumn">
-                <#if eml.contacts[contact_index].userIds[0]??>
-                  <@input name="eml.contacts[${contact_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value="${eml.contacts[contact_index].userIds[0].identifier!}"/>
-                <#else>
-                  <@input name="eml.contacts[${contact_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value=""/>
-                </#if>
-              </div>
-        </div>
-      </#list>
-    </div>
+  	<@input name="eml.title" requiredField=true help="i18n" />
+  	<@text name="eml.description" requiredField=true help="i18n" />
+  	<!--
+  	<div class="halfcolumn">
+	  	<@select name="eml.metadataLanguage" help="i18n" options=languages value="${metadataLanguageIso3!'eng'}" />
+	</div>
+	
+	<div class="halfcolumn">
+  		<@select name="eml.language" help="i18n" options=languages value="${languageIso3!'eng'}" />
+	</div>
+	-->
+	<div class="halfcolumn" id="coreT">
+		<@select name="resource.coreType" i18nkey="resource.coreType" help="i18n" options=types value="${resource.coreType!''}" />
+	</div>
+	<div class="halfcolumn" id="selectSubtypeDiv">
+    <@select name="resource.subtype" i18nkey="resource.subtype" help="i18n" options=listSubtypes value="${resource.subtype!''}" />
   </div>
-  <div class="addNew"><a id="plus-contact" href="">${addContactLink?lower_case?cap_first}</a></div>
 
-        <!-- Resource Creators -->
-	<div class="listBlock grid_17 suffix_1">
-    <@textinline name="eml.resourceCreator.plural" help="i18n" requiredField=true/>
-    <div id="creator-items">
-      <#list eml.creators as creator>
-        <div id="creator-item-${creator_index}" class="item clearfix">
-            <div class="columnLinks">
-                <div class="halfcolumn">
-                    <a id="creator-copyDetails-${creator_index}" href="">[ ${copyLink?lower_case?cap_first} ]</a>
-                </div>
-                <div class="halfcolumn">
+  	<!-- Resource Contact -->
+  	<div class="basicMetadata grid_17 suffix_1">
+      	<@textinline name="eml.contact" help="i18n"/>
+    	<div class="halfcolumn">
+    	  	<@input name="eml.contact.firstName" requiredField=true/>
+    	</div>
+      	<div class="halfcolumn">
+    	  	<@input name="eml.contact.lastName" requiredField=true />
+      	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.position" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.organisation" requiredField=true />
+      	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.address.address" requiredField=true/>
+    	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.address.city" requiredField=true />
+      	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.address.province" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+      		<@select name="eml.contact.address.country" help="i18n" options=countries value="${eml.contact.address.country!}" requiredField=true/>
+       	</div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.address.postalCode" />
+    	   </div>
+      	<div class="halfcolumn">
+      		<@input name="eml.contact.phone" requiredField=true />
+      	</div>
+    	<div class="halfcolumn">
+    	  	<@input name="eml.contact.email" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    	  	<@input name="eml.contact.homepage" />
+      	</div>
+  	</div>
 
-                  <a id="creator-removeLink-${creator_index}" class="removeCreatorLink" href="">[ ${removeCreatorLink?lower_case?cap_first} ]</a>
-                </div>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].firstName" i18nkey="eml.resourceCreator.firstName"/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].lastName" i18nkey="eml.resourceCreator.lastName" requiredField=true/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].position" i18nkey="eml.resourceCreator.position" requiredField=true />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].organisation" i18nkey="eml.resourceCreator.organisation" requiredField=true />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].address.address" i18nkey="eml.resourceCreator.address.address" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].address.city" i18nkey="eml.resourceCreator.address.city" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].address.province" i18nkey="eml.resourceCreator.address.province" />
-            </div>
-            <div class="halfcolumn countryList">
-              <@select name="eml.creators[${creator_index}].address.country" help="i18n" options=countries i18nkey="eml.resourceCreator.address.country" value="${eml.creators[creator_index].address.country!}"/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].address.postalCode" i18nkey="eml.resourceCreator.address.postalCode" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].phone" i18nkey="eml.resourceCreator.phone" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].email" i18nkey="eml.resourceCreator.email" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.creators[${creator_index}].homepage" i18nkey="eml.resourceCreator.homepage" />
-            </div>
-            <div class="halfcolumn">
-              <#if eml.creators[creator_index].userIds[0]??>
-                <@select name="eml.creators[${creator_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value="${eml.creators[creator_index].userIds[0].directory!}"/>
-              <#else>
-                <@select name="eml.creators[${creator_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value=""/>
-              </#if>
-            </div>
-            <div class="halfcolumn">
-              <#if eml.creators[creator_index].userIds[0]??>
-                <@input name="eml.creators[${creator_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value="${eml.creators[creator_index].userIds[0].identifier!}"/>
-              <#else>
-                <@input name="eml.creators[${creator_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value=""/>
-              </#if>
-            </div>
-        </div>
-    </#list>
-  </div>
-  </div>
-  <div class="addNew"><a id="plus-creator" href="">${addCreatorLink?lower_case?cap_first}</a></div>
+  	<!-- Resource Creator -->
+	<div class="basicMetadata grid_17 suffix_1">
+      	<@textinline name="eml.resourceCreator" help="i18n"/>
+      	<div class="right">
+      		<a id="copyDetails" href="">[ <@s.text name="eml.resourceCreator.copyLink" />  ]</a>
+      	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.firstName" requiredField=true/>
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.lastName" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.position" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.organisation" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.address.address" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.address.city" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.address.province" requiredField=true  />
+    	</div>
+      	<div class="halfcolumn">
+    		<@select name="eml.resourceCreator.address.country" help="i18n" options=countries value="${eml.getResourceCreator().address.country!}" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.address.postalCode" />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.phone" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.email" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.resourceCreator.homepage" />
+    	</div>
+  	</div>
 
-        <!-- Metadata Providers -->
-	<div class="listBlock grid_17 suffix_1">
-    <@textinline name="eml.metadataProvider.plural" help="i18n" requiredField=true/>
-    <div id="metadataProvider-items">
-      <#list eml.metadataProviders as metadataProvider>
-        <div id="metadataProvider-item-${metadataProvider_index}" class="item clearfix">
-            <div class="columnLinks">
-                <div class="halfcolumn">
-                    <a id="metadataProvider-copyDetails-${metadataProvider_index}" href="">[ <@s.text name="eml.resourceCreator.copyLink" />  ]</a>
-                </div>
-                <div class="halfcolumn">
-                    <a id="metadataProvider-removeLink-${metadataProvider_index}" class="removeMetadataProviderLink" href="">[ ${removeMetadataProviderLink?lower_case?cap_first} ]</a>
-                </div>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].firstName" i18nkey="eml.metadataProvider.firstName"/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].lastName" i18nkey="eml.metadataProvider.lastName" requiredField=true/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].position" i18nkey="eml.metadataProvider.position" requiredField=true />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].organisation" i18nkey="eml.metadataProvider.organisation" requiredField=true />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].address.address" i18nkey="eml.metadataProvider.address.address" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].address.city" i18nkey="eml.metadataProvider.address.city" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].address.province" i18nkey="eml.metadataProvider.address.province" />
-            </div>
-            <div class="halfcolumn countryList">
-              <@select name="eml.metadataProviders[${metadataProvider_index}].address.country" help="i18n" options=countries i18nkey="eml.metadataProvider.address.country" value="${eml.metadataProviders[metadataProvider_index].address.country!}"/>
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].address.postalCode" i18nkey="eml.metadataProvider.address.postalCode" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].phone" i18nkey="eml.metadataProvider.phone" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].email" i18nkey="eml.metadataProvider.email" />
-            </div>
-            <div class="halfcolumn">
-              <@input name="eml.metadataProviders[${metadataProvider_index}].homepage" i18nkey="eml.metadataProvider.homepage" />
-            </div>
-            <div class="halfcolumn">
-              <#if eml.metadataProviders[metadataProvider_index].userIds[0]??>
-                <@select name="eml.metadataProviders[${metadataProvider_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value="${eml.metadataProviders[metadataProvider_index].userIds[0].directory!}"/>
-              <#else>
-                <@select name="eml.metadataProviders[${metadataProvider_index}].userIds[0].directory" help="i18n" options=userIdDirectories i18nkey="eml.contact.directory" value=""/>
-              </#if>
-            </div>
-            <div class="halfcolumn">
-              <#if eml.metadataProviders[metadataProvider_index].userIds[0]??>
-                <@input name="eml.metadataProviders[${metadataProvider_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value="${eml.metadataProviders[metadataProvider_index].userIds[0].identifier!}"/>
-              <#else>
-                <@input name="eml.metadataProviders[${metadataProvider_index}].userIds[0].identifier" help="i18n" i18nkey="eml.contact.identifier" value=""/>
-              </#if>
-            </div>
-        </div>
-      </#list>
-    </div>
-  </div>
-  <div class="addNew"><a id="plus-metadataProvider" href="">${addMetadataProviderLink?lower_case?cap_first}</a></div>
-
-    <div id="baseItem-contact" class="item clearfix" style="display:none;">
-        <div class="columnLinks">
-            <div class="halfcolumn">
-                <a id="contact-copyDetails" href="">[ ${copyLink?lower_case?cap_first} ]</a>
-            </div>
-            <div class="halfcolumn">
-                <a id="contact-removeLink" class="removeContactLink" href="">[ ${removeContactLink?lower_case?cap_first} ]</a>
-            </div>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.firstName" i18nkey="eml.contact.firstName"/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.lastName" i18nkey="eml.contact.lastName" requiredField=true/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.position" i18nkey="eml.contact.position" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.organisation" i18nkey="eml.contact.organisation" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.address.address" i18nkey="eml.contact.address.address" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.address.city" i18nkey="eml.contact.address.city" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.address.province" i18nkey="eml.contact.address.province" />
-        </div>
-        <div class="halfcolumn countryList">
-          <@select name="country" options=countries help="i18n" i18nkey="eml.contact.address.country" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.address.postalCode" i18nkey="eml.contact.address.postalCode" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.phone" i18nkey="eml.contact.phone" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.email" i18nkey="eml.contact.email" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.homepage" i18nkey="eml.contact.homepage" />
-        </div>
-        <div class="halfcolumn">
-          <@select name="eml.contact.userId.directory" options=userIdDirectories help="i18n" i18nkey="eml.contact.directory" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.contact.userId.identifier" help="i18n" i18nkey="eml.contact.identifier" />
-        </div>
+  	<!-- Metadata Provider -->
+	<div class="basicMetadata grid_17 suffix_1">
+      	<@textinline name="eml.metadataProvider" help="i18n"/>
+      	<div class="right">
+      		<a id="copyDetails2" href="">[ <@s.text name="eml.resourceCreator.copyLink" />  ]</a>
+      	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.firstName" />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.lastName" requiredField=true />
+    	</div>
+    	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.position" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.organisation" requiredField=true />
+    	</div>
+    	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.address.address" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.address.city" requiredField=true />
+    	</div>
+    	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.address.province" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@select name="eml.metadataProvider.address.country" help="i18n" options=countries value="${eml.metadataProvider.address.country!}" requiredField=true />
+    	</div>
+    	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.address.postalCode" />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.phone" requiredField=true />
+    	</div>
+    	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.email" requiredField=true />
+    	</div>
+      	<div class="halfcolumn">
+    		<@input name="eml.metadataProvider.homepage" />
+    	</div>
     </div>
 
-    <div id="baseItem-creator" class="item clearfix" style="display:none;">
-        <div class="columnLinks">
-            <div class="halfcolumn">
-                <a id="creator-copyDetails" href="">[ ${copyLink}  ]</a>
-            </div>
-            <div class="halfcolumn">
-                <a id="creator-removeLink" class="removeCreatorLink" href="">[ ${removeCreatorLink?lower_case?cap_first} ]</a>
-            </div>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.firstName" i18nkey="eml.resourceCreator.firstName"/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.lastName" i18nkey="eml.resourceCreator.lastName" requiredField=true/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.position" i18nkey="eml.resourceCreator.position" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.organisation" i18nkey="eml.resourceCreator.organisation" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.address.address" i18nkey="eml.resourceCreator.address.address" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.address.city" i18nkey="eml.resourceCreator.address.city" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.address.province" i18nkey="eml.resourceCreator.address.province" />
-        </div>
-        <div class="halfcolumn countryList">
-          <@select name="country" options=countries help="i18n" i18nkey="eml.resourceCreator.address.country" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.address.postalCode" i18nkey="eml.resourceCreator.address.postalCode" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.phone" i18nkey="eml.resourceCreator.phone" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.email" i18nkey="eml.resourceCreator.email" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.homepage" i18nkey="eml.resourceCreator.homepage" />
-        </div>
-        <div class="halfcolumn">
-          <@select name="eml.creator.userId.directory" options=userIdDirectories help="i18n" i18nkey="eml.contact.directory" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.creator.userId.identifier" help="i18n" i18nkey="eml.contact.identifier" />
-        </div>
-    </div>
-
-    <div id="baseItem-metadataProvider" class="item clearfix" style="display:none;">
-        <div class="columnLinks">
-            <div class="halfcolumn">
-                <a id="metadataProvider-copyDetails" href="">[ ${copyLink?lower_case?cap_first}  ]</a>
-            </div>
-            <div class="halfcolumn">
-                <a id="metadataProvider-removeLink" class="removeMetadataProviderLink" href="">[ ${removeMetadataProviderLink?lower_case?cap_first} ]</a>
-            </div>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.firstName" i18nkey="eml.metadataProvider.firstName"/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.lastName" i18nkey="eml.metadataProvider.lastName" requiredField=true/>
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.position" i18nkey="eml.metadataProvider.position" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.organisation" i18nkey="eml.metadataProvider.organisation" requiredField=true />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.address.address" i18nkey="eml.metadataProvider.address.address" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.address.city" i18nkey="eml.metadataProvider.address.city" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.address.province" i18nkey="eml.metadataProvider.address.province" />
-        </div>
-        <div class="halfcolumn countryList">
-          <@select name="country" options=countries help="i18n" i18nkey="eml.metadataProvider.address.country" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.address.postalCode" i18nkey="eml.metadataProvider.address.postalCode" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.phone" i18nkey="eml.metadataProvider.phone" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.email" i18nkey="eml.metadataProvider.email" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.homepage" i18nkey="eml.metadataProvider.homepage" />
-        </div>
-        <div class="halfcolumn">
-          <@select name="eml.metadataProvider.userId.directory" options=userIdDirectories help="i18n" i18nkey="eml.contact.directory" />
-        </div>
-        <div class="halfcolumn">
-          <@input name="eml.metadataProvider.userId.identifier" help="i18n" i18nkey="eml.contact.identifier" />
-        </div>
-    </div>
-
-        <div class="buttons">
+	<div class="buttons">
  		<@s.submit cssClass="button" name="save" key="button.save"/>
  		<@s.submit cssClass="button" name="cancel" key="button.cancel"/>
 	</div>

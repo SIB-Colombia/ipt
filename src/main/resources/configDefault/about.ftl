@@ -1,5 +1,5 @@
 <h1>About this IPT installation</h1>
-<#if hostingOrganisation?? && hostingOrganisation.name??>
+<#if hostingOrganisation?exists && hostingOrganisation.name??>
 <p>This is a default IPT hosted by ${hostingOrganisation.name}</p>
 
 <p>You can use the following variables about the hosting organisation:</p>

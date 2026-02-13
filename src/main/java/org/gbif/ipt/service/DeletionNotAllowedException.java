@@ -15,10 +15,6 @@ public class DeletionNotAllowedException extends Exception {
      */
     LAST_RESOURCE_MANAGER,
     /**
-     * Because this is the original creator of the resource, which cannot be deleted. Used while deleting a user.
-     */
-    IS_RESOURCE_CREATOR,
-    /**
      * Because the extension has been mapped in at least one resource. Used while deleting an extension.
      */
     EXTENSION_MAPPED,
@@ -26,6 +22,10 @@ public class DeletionNotAllowedException extends Exception {
      * Because the vocabulary is a default vocabulary. Used while deleting a vocabulary.
      */
     BASE_VOCABULARY,
+    /**
+     * Because the vocabulary is used in a registered extension. Used while deleting a vocabulary.
+     */
+    VOCABULARY_USED_IN_EXTENSION,
     /**
      * Because there is at least one resource registered to this organization. Used while deleting an organization.
      */
@@ -37,16 +37,7 @@ public class DeletionNotAllowedException extends Exception {
     /**
      * Because some registry error occurred.
      */
-    REGISTRY_ERROR,
-    /**
-     * Because some DOI Registration Agency error occurred.
-     */
-    DOI_REGISTRATION_AGENCY_ERROR,
-    /**
-     * Because there is at least one resource whose DOI is registered with this organization. Used while deleting
-     * an organization.
-     */
-    RESOURCE_DOI_REGISTERED_WITH_ORGANISATION,
+    REGISTRY_ERROR
   }
 
   protected Reason reason;

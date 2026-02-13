@@ -2,14 +2,14 @@ var timeout    = 500;
 var closetimer = 0;
 var ddmenuitem = 0;
 $(document).ready(function(){
-	$("#showMore").on("click", function(e) {
+	$("#showMore").live("click", function(e) {
 		e.preventDefault();
 		var $parentTarget = $(e.target).parent();
 		var showLess = $parentTarget.html();
 		$parentTarget.html($parentTarget.next("#hiddenContent").html());	
 		$parentTarget.next("#hiddenContent").html(showLess);	
 	});
-	$("#showLess").on("click", function(e) {
+	$("#showLess").live("click", function(e) {
 		e.preventDefault();
 		var $parentTarget = $(e.target).parent();
 		var showMore = $parentTarget.html();
@@ -33,7 +33,7 @@ function langs(localLanguage,baseUrl) {
 	if(location.indexOf("?") != -1){
 		request = '&request_locale';		
 	}
-  	var lan=  ["en","fr","es", "zh", "pt", "ja", "ru"];
+  	var lan=  ["en","fr","es", "zh", "pt", "ja"];
 	$.each(lan, function() {
 	  if ( localLanguage != this){
 	  	$("#languages").append('<li><a href="'+location+request+'='+this+'"><img src="'+baseUrl+'/images/flags/flag_'+this+'.png"/></a></li>');

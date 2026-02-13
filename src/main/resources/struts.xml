@@ -37,7 +37,7 @@
       <!-- interceptors enforcing user roles and login -->
       <interceptor name="requireAdmin" class="org.gbif.ipt.struts2.RequireAdminInterceptor"/>
       <interceptor name="requireManager" class="org.gbif.ipt.struts2.RequireManagerInterceptor"/>
-      <interceptor name="protectPrivateResource" class="org.gbif.ipt.struts2.PrivateDeletedResourceInterceptor"/>
+      <interceptor name="protectPrivateResource" class="org.gbif.ipt.struts2.PrivateResourceInterceptor"/>
 
       <!-- interceptor changing the current resource in the session if a "r" parameter is supplied -->
       <interceptor name="resourceSession" class="org.gbif.ipt.struts2.ResourceSessionInterceptor"/>
@@ -118,8 +118,7 @@
         <param name="location">/WEB-INF/pages/error/error.ftl</param>
       </result>
       <result name="setupIncomplete" type="redirect">/setup.do</result>
-      <result name="login" type="redirect">${baseURL}/login.do</result>
-      <result name="home" type="redirect">${baseURL}/home.do</result>
+      <result name="login" type="redirect">/login.do</result>
 
     </global-results>
 
@@ -141,21 +140,19 @@
       <result name="input">/WEB-INF/pages/admin/setup3.ftl</result>
     </action>
     <action name="setupComplete">
-      <result type="redirect">${baseURL}/admin/</result>
+      <result type="redirect">/admin/</result>
     </action>
 
-    <action name="login" class="org.gbif.ipt.action.LoginAction" method="login">
+    <action name="login" class="org.gbif.ipt.action.AccountAction" method="login">
       <result name="input">/WEB-INF/pages/login.ftl</result>
       <result name="success" type="redirect">${redirectUrl}</result>
     </action>
-    <action name="logout" class="org.gbif.ipt.action.LoginAction" method="logout">
+    <action name="logout" class="org.gbif.ipt.action.AccountAction" method="logout">
       <result name="success" type="redirect">${redirectUrl}</result>
     </action>
-
     <action name="account" class="org.gbif.ipt.action.AccountAction">
       <result name="input">/WEB-INF/pages/account.ftl</result>
-      <result name="cancel" type="redirect">${baseURL}/home.do</result>
-      <result name="success" type="redirect">${baseURL}/home.do</result>
+      <result>/WEB-INF/pages/account.ftl</result>
     </action>
 
     <action name="about" class="org.gbif.ipt.action.AboutAction">
@@ -169,15 +166,6 @@
       </result>
     </action>
 
-  </package>
-
-  <!-- Actions related to the inventory API of the IPT accessible by everyone. -->
-  <package name="default" namespace="/inventory" extends="json-default">
-    <action name="dataset" class="org.gbif.ipt.action.portal.InventoryAction">
-      <result name="success" type="json">
-        <param name="noCache">true</param>
-      </result>
-    </action>
   </package>
 
   <!--

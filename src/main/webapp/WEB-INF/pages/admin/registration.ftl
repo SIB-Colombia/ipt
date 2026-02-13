@@ -1,13 +1,5 @@
 <#escape x as x?html>
 <#include "/WEB-INF/pages/inc/header.ftl">
-<script type="text/javascript" src="${baseURL}/js/jquery/jquery-1.11.1.min.js"></script>
-<link rel="stylesheet" href="${baseURL}/styles/select2/select2-3.5.1.css">
-<script src="${baseURL}/js/select2/select2-3.5.1.min.js" type="text/javascript"></script>
-<script type="text/javascript">
-    $(document).ready(function() {
-        $('#organisation\\.key').select2({placeholder: '<@s.text name="admin.organisation.name.select"/>', width:"375px", allowClear: true});
-    });
-</script>
 <script type="text/javascript">
 $(document).ready(function(){
 	initHelp();
@@ -17,17 +9,17 @@ $(document).ready(function(){
 		var orgName = $('#organisation\\.key :selected').text();
 		$('#organisation\\.name').val(orgName);
 		$('#ipt\\.organisationKey').val($('#organisation\\.key :selected').val());
-
-      var emailContent = '<@s.text name="emails.request.organisation.association1"/>';
-      emailContent += '<@s.text name="emails.request.organisation.association2"/>';
-      emailContent += '<@s.text name="emails.request.organisation.association3"/>';
-      emailContent += '<@s.text name="emails.request.organisation.association4"/>';
-      emailContent += '<@s.text name="emails.request.organisation.association5"/>';
-      emailContent += '<@s.text name="emails.request.organisation.association6"><@s.param>';
-      emailContent += $("#organisation\\.key :selected").val();
-      emailContent += '</@s.param></@s.text>';
-      emailContent += '<@s.text name="emails.request.organisation.association7"/>';
-
+		
+		var emailContent = '<@s.text name="emails.request.ipt.registration1"/>';
+		emailContent += '<@s.text name="emails.request.ipt.registration2"/>';
+		emailContent += '<@s.text name="emails.request.ipt.registration3"/>';
+		emailContent += '<@s.text name="emails.request.ipt.registration4"/>';
+		emailContent += '<@s.text name="emails.request.ipt.registration5"><@s.param>';
+		emailContent += $("#organisation\\.key :selected").val();
+		emailContent += '</@s.param></@s.text>';
+		emailContent += '<@s.text name="emails.request.ipt.registration6"/>';
+	
+			$('#organisation\\.name').val(orgName);	
 			$('#organisation\\.alias').val(orgName);	
 			var url = "<@s.url value='${registryURL}organisation/'/>" + $('#organisation\\.key :selected').val() + ".json";
 			$.getJSON(url+"?callback=?",function(data){
@@ -60,7 +52,7 @@ $(document).ready(function(){
 	</#if>
 	$('#validate').click(function() {
 		$("#baseURLStatus").html('<img src="${baseURL}/images/small-loader.gif">');
-		var url = "https://tools.gbif.org/ws-validurl/?url=${baseURL}/&callback=?";
+		var url = "http://tools.gbif.org/ws-validurl/?url=${baseURL}/&callback=?";
 		$.getJSON(url,function(data){
 			if(data.success==true) {
 				$("#baseURLStatus").html("<@s.text name="admin.registration.validate.success"/>");
@@ -95,9 +87,13 @@ $(document).ready(function(){
     	<h3 class="subTitle"><@s.text name="admin.registration.links"/></h3>
     	<ul>
     	 <li><a href="${cfg.portalUrl}/installation/${registeredIpt.key}" target="_blank">${registeredIpt.name!"IPT"}</a></li>
-        <#-- in prod mode link goes to /publisher (GBIF Portal), in dev mode link goes to /publisher (GBIF UAT Portal) -->
-        <li><a href="${cfg.portalUrl}/publisher/${hostingOrganisation.key}" target="_blank">${hostingOrganisation.name!"Organisation"}</a></li>
-      </ul>
+        <#-- Warning: in dev mode organization link goes to /organization (GBIF Registry console), in prod mode the link goes to /publisher (GBIF Portal) -->
+        <#if cfg.getRegistryType() =='DEVELOPMENT'>
+         <li><a href="${cfg.portalUrl}/organization/${hostingOrganisation.key}" target="_blank">${hostingOrganisation.name!"Organisation"}</a></li>
+        <#else>
+         <li><a href="${cfg.portalUrl}/publisher/${hostingOrganisation.key}" target="_blank">${hostingOrganisation.name!"Organisation"}</a></li>
+        </#if>
+    	</ul>
 
 		<@input name="registeredIpt.name" i18nkey="admin.ipt.name" type="text" requiredField=true />
 		<@text name="registeredIpt.description" i18nkey="admin.ipt.description" requiredField=true />
@@ -129,15 +125,17 @@ $(document).ready(function(){
 	
 	<div id="registrationForm" style="display: none;" >
 		<hr/>
-
-		<@s.form cssClass="topForm half" action="registration" method="post" id="registrationForm" namespace="" includeContext="false">
+		<p><@s.text name="admin.registration.intro"/></p>
+		<p><@s.text name="admin.registration.intro2"/></p>
+		
+		<@s.form cssClass="topForm half" action="registration" method="post" id="registrationForm" >
 			<@s.fielderror>
 		    <@s.param value="%{'organisation.key'}" />
 		  </@s.fielderror>
-      <img class="infoImg" src="${baseURL}/images/info.gif">
-      <div class="info" style="display: none;"><@s.text name="admin.registration.intro"/>&nbsp;<@s.text name="admin.registration.intro2"/></div>
-      <@s.select cssClass="e1" id="organisation.key" name="organisation.key" list="organisations" listKey="key" listValue="name" value="organisation.key" size="15" disabled="false"/>
-
+			<@label i18nkey="admin.organisation.key" requiredField=true>
+			<@s.select id="organisation.key" name="organisation.key" list="organisations" listKey="key" listValue="name" value="organisation.key" size="15" disabled="false"/>
+			</@label>
+		
 			<@input name="organisation.password" i18nkey="admin.organisation.password" type="password" help="i18n" maxlength=15 size=18 requiredField=true />
 			<div id="requestDetails"></div>
 			<@input name="organisation.alias" i18nkey="admin.organisation.alias" type="text" />

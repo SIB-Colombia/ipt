@@ -1,22 +1,15 @@
 package org.gbif.ipt.service.manage.impl;
 
-import org.gbif.api.model.common.DOI;
-import org.gbif.api.model.registry.Dataset;
-import org.gbif.doi.metadata.datacite.DataCiteMetadata;
-import org.gbif.doi.service.DoiException;
-import org.gbif.doi.service.DoiExistsException;
-import org.gbif.doi.service.InvalidMetadataException;
 import org.gbif.dwc.terms.DcTerm;
 import org.gbif.dwc.terms.DwcTerm;
 import org.gbif.dwc.terms.GbifTerm;
 import org.gbif.dwc.terms.IucnTerm;
 import org.gbif.dwc.terms.Term;
-import org.gbif.dwc.terms.TermFactory;
-import org.gbif.dwca.io.Archive;
-import org.gbif.dwca.io.ArchiveFactory;
-import org.gbif.dwca.io.ArchiveField;
-import org.gbif.dwca.io.ArchiveFile;
-import org.gbif.dwca.io.UnsupportedArchiveException;
+import org.gbif.dwc.text.Archive;
+import org.gbif.dwc.text.ArchiveFactory;
+import org.gbif.dwc.text.ArchiveField;
+import org.gbif.dwc.text.ArchiveFile;
+import org.gbif.dwc.text.UnsupportedArchiveException;
 import org.gbif.ipt.action.BaseAction;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.Constants;
@@ -35,14 +28,12 @@ import org.gbif.ipt.model.Source;
 import org.gbif.ipt.model.SqlSource;
 import org.gbif.ipt.model.TextFileSource;
 import org.gbif.ipt.model.User;
-import org.gbif.ipt.model.VersionHistory;
 import org.gbif.ipt.model.converter.ConceptTermConverter;
 import org.gbif.ipt.model.converter.ExtensionRowTypeConverter;
 import org.gbif.ipt.model.converter.JdbcInfoConverter;
 import org.gbif.ipt.model.converter.OrganisationKeyConverter;
 import org.gbif.ipt.model.converter.PasswordConverter;
 import org.gbif.ipt.model.converter.UserEmailConverter;
-import org.gbif.ipt.model.voc.IdentifierStatus;
 import org.gbif.ipt.model.voc.PublicationMode;
 import org.gbif.ipt.model.voc.PublicationStatus;
 import org.gbif.ipt.service.AlreadyExistingException;
@@ -63,7 +54,7 @@ import org.gbif.ipt.service.manage.SourceManager;
 import org.gbif.ipt.service.registry.RegistryManager;
 import org.gbif.ipt.struts2.RequireManagerInterceptor;
 import org.gbif.ipt.struts2.SimpleTextProvider;
-import org.gbif.ipt.task.Eml2Rtf;
+import org.gbif.ipt.task.Eml2Pdf;
 import org.gbif.ipt.task.GenerateDwca;
 import org.gbif.ipt.task.GenerateDwcaFactory;
 import org.gbif.ipt.task.GeneratorException;
@@ -71,9 +62,8 @@ import org.gbif.ipt.task.ReportHandler;
 import org.gbif.ipt.task.StatusReport;
 import org.gbif.ipt.task.TaskMessage;
 import org.gbif.ipt.utils.ActionLogger;
-import org.gbif.ipt.utils.DataCiteMetadataBuilder;
 import org.gbif.ipt.utils.EmlUtils;
-import org.gbif.ipt.utils.ResourceUtils;
+import org.gbif.metadata.BasicMetadata;
 import org.gbif.metadata.eml.Eml;
 import org.gbif.metadata.eml.EmlFactory;
 import org.gbif.metadata.eml.KeywordSet;
@@ -89,9 +79,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.Writer;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.net.URI;
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -109,25 +98,24 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
+
 import javax.annotation.Nullable;
-import javax.validation.constraints.NotNull;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.base.Preconditions;
-import com.google.common.base.Splitter;
 import com.google.common.base.Strings;
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.ListMultimap;
-import com.google.common.io.Files;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import com.lowagie.text.Document;
-import com.lowagie.text.DocumentException;
-import com.lowagie.text.rtf.RtfWriter2;
+import com.itextpdf.text.pdf.PdfWriter;
+import com.itextpdf.text.Document;
+import com.itextpdf.text.DocumentException;
 import com.thoughtworks.xstream.XStream;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Level;
+import org.xml.sax.SAXException;
 
 @Singleton
 public class ResourceManagerImpl extends BaseManager implements ResourceManager, ReportHandler {
@@ -135,18 +123,19 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   // key=shortname in lower case, value=resource
   private Map<String, Resource> resources = new HashMap<String, Resource>();
   public static final String PERSISTENCE_FILE = "resource.xml";
+  public static final String RESOURCE_IDENTIFIER_LINK_PART = "/resource.do?id=";
+  public static final String RESOURCE_PUBLIC_LINK_PART = "/resource.do?r=";
   private static final int MAX_PROCESS_FAILURES = 3;
-  private static final TermFactory TERM_FACTORY = TermFactory.instance();
   private final XStream xstream = new XStream();
   private SourceManager sourceManager;
   private ExtensionManager extensionManager;
   private RegistryManager registryManager;
   private ThreadPoolExecutor executor;
   private GenerateDwcaFactory dwcaFactory;
-  private Map<String, Future<Map<String, Integer>>> processFutures = new HashMap<String, Future<Map<String, Integer>>>();
+  private Map<String, Future<Integer>> processFutures = new HashMap<String, Future<Integer>>();
   private ListMultimap<String, Date> processFailures = ArrayListMultimap.create();
   private Map<String, StatusReport> processReports = new HashMap<String, StatusReport>();
-  private Eml2Rtf eml2Rtf;
+  private Eml2Pdf eml2Pdf;
   private VocabulariesManager vocabManager;
   private SimpleTextProvider textProvider;
   private RegistrationManager registrationManager;
@@ -156,14 +145,14 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     OrganisationKeyConverter orgConverter, ExtensionRowTypeConverter extensionConverter,
     JdbcInfoConverter jdbcInfoConverter, SourceManager sourceManager, ExtensionManager extensionManager,
     RegistryManager registryManager, ConceptTermConverter conceptTermConverter, GenerateDwcaFactory dwcaFactory,
-    PasswordConverter passwordConverter, Eml2Rtf eml2Rtf, VocabulariesManager vocabManager,
+    PasswordConverter passwordConverter, Eml2Pdf eml2Pdf, VocabulariesManager vocabManager,
     SimpleTextProvider textProvider, RegistrationManager registrationManager) {
     super(cfg, dataDir);
     this.sourceManager = sourceManager;
     this.extensionManager = extensionManager;
     this.registryManager = registryManager;
     this.dwcaFactory = dwcaFactory;
-    this.eml2Rtf = eml2Rtf;
+    this.eml2Pdf = eml2Pdf;
     this.vocabManager = vocabManager;
     this.executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(cfg.getMaxThreads());
     defineXstreamMapping(userConverter, orgConverter, extensionConverter, conceptTermConverter, jdbcInfoConverter,
@@ -179,7 +168,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   public boolean cancelPublishing(String shortname, BaseAction action) {
     boolean canceled = false;
     // get future
-    Future<Map<String, Integer>> f = processFutures.get(shortname);
+    Future<Integer> f = processFutures.get(shortname);
     if (f != null) {
       // cancel job, even if it's running
       canceled = f.cancel(true);
@@ -195,7 +184,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
 
   /**
    * Close file writer if the writer is not null.
-   *
+   * 
    * @param writer file writer
    */
   private void closeWriter(Writer writer) {
@@ -209,66 +198,46 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Populate an Eml instance from a Dataset object that was created from a Dublin Core metadata document, or
-   * another basic metadata format. Note: only a small number of fields actually contain data.
-   *
-   * @param metadata Dataset object
-   *
+   * Read other metadata formats like Dublin Core, and populate an Eml instance from all corresponding fields possible.
+   * 
+   * @param metadata BasicMetadata object
    * @return Eml instance
    */
-  private Eml convertMetadataToEml(Dataset metadata) {
+  private Eml convertMetadataToEml(BasicMetadata metadata) {
     Eml eml = new Eml();
     if (metadata != null) {
-      // copy properties
-      eml.setTitle(metadata.getTitle());
-
-      if (metadata.getDescription() != null) {
-        // split description into paragraphs
-        for (String para : Splitter.onPattern("\r?\n").trimResults().omitEmptyStrings()
-          .split(metadata.getDescription())) {
-          eml.addDescriptionPara(para);
-        }
-      }
-
-      if (metadata.getHomepage() != null) {
-        eml.setDistributionUrl(metadata.getHomepage().toString());
-      }
-      if (metadata.getLogoUrl() != null) {
-        eml.setLogoUrl(metadata.getLogoUrl().toString());
-      }
-      if (metadata.getPubDate() != null) {
-        eml.setPubDate(metadata.getPubDate());
+      if (metadata instanceof Eml) {
+        eml = (Eml) metadata;
       } else {
-        eml.setPubDate(new Date());
-        log.debug("pubDate set to today, because incoming pubDate was null");
+        // copy properties
+        eml.setTitle(metadata.getTitle());
+        eml.setDescription(metadata.getDescription());
+        eml.setDistributionUrl(metadata.getHomepageUrl());
+        eml.setLogoUrl(metadata.getLogoUrl());
+        eml.setSubject(metadata.getSubject());
+        eml.setPubDate(metadata.getPublished());
       }
     }
     return eml;
   }
 
   /**
-   * Copies incoming eml file to resource directory with name eml.xml.
+   * Copies incoming eml file to data directory with name eml.xml.
    * </br>
-   * This method retrieves a file handle to the eml.xml file in resource directory. It then copies the incoming emlFile
+   * Thie method retrieves a file handle to the eml.xml file in data directory. It then copies the incoming emlFile to
    * over to this file. From this file an Eml instance is then populated and returned.
-   * </br>
-   * If the incoming eml file was invalid, meaning a valid eml.xml failed to be created, this method deletes the
-   * resource directory. To be safe, the resource directory will only be deleted if it exclusively contained the invalid
-   * eml.xml file.
-   *
+   * 
    * @param shortname shortname
-   * @param emlFile   eml file
-   *
+   * @param emlFile eml file
    * @return populated Eml instance
-   *
    * @throws ImportException if eml file could not be read/parsed
    */
   private Eml copyMetadata(String shortname, File emlFile) throws ImportException {
-    File emlFile2 = dataDir.resourceEmlFile(shortname);
+    File emlFile2 = dataDir.resourceEmlFile(shortname, null);
     try {
       FileUtils.copyFile(emlFile, emlFile2);
     } catch (IOException e1) {
-      log.error("Unable to copy EML File", e1);
+      log.error("Unnable to copy EML File", e1);
     }
     Eml eml;
     try {
@@ -276,40 +245,18 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       eml = EmlFactory.build(in);
     } catch (FileNotFoundException e) {
       eml = new Eml();
-    } catch (Exception e) {
-      deleteDirectoryContainingSingleFile(emlFile2);
-      throw new ImportException("Invalid EML document", e);
+    } catch (IOException e) {
+      log.error(e);
+      throw new ImportException("Invalid EML document");
+    } catch (SAXException e) {
+      log.error("Invalid EML document", e);
+      throw new ImportException("Invalid EML document");
     }
     return eml;
   }
 
-  /**
-   * Method deletes entire directory if it exclusively contains a single file. This method can be to cleanup
-   * a resource directory containing an invalid eml.xml.
-   *
-   * @param file file enclosed in a resource directory
-   */
-  @VisibleForTesting
-  protected void deleteDirectoryContainingSingleFile(File file) {
-    File parent = file.getParentFile();
-    File[] files = parent.listFiles();
-    if (files != null && files.length == 1 && files[0].equals(file)) {
-      try {
-        FileUtils.deleteDirectory(parent);
-        log.info("Deleted directory: " + parent.getAbsolutePath());
-      } catch (IOException e) {
-        log.error("Failed to delete directory " + parent.getAbsolutePath() + ": " + e.getMessage(), e);
-      }
-    }
-  }
-
   public Resource create(String shortname, String type, File dwca, User creator, BaseAction action)
     throws AlreadyExistingException, ImportException, InvalidFilenameException {
-    Preconditions.checkNotNull(shortname);
-    // check if existing already
-    if (get(shortname) != null) {
-      throw new AlreadyExistingException();
-    }
     ActionLogger alog = new ActionLogger(this.log, action);
     Resource resource;
     // decompress archive
@@ -336,8 +283,9 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     }
     // if decompression succeeded, create resource depending on whether file was 'IPT Resource Folder' or a 'DwC-A'
     else {
-      resource = (isIPTResourceFolder(dwcaDir)) ? createFromIPTResourceFolder(shortname, dwcaDir, creator, alog)
-        : createFromArchive(shortname, dwcaDir, creator, alog);
+      resource =
+        (isIPTResourceFolder(dwcaDir)) ? createFromIPTResourceFolder(shortname, dwcaDir.listFiles()[0], creator,
+          alog) : createFromArchive(shortname, dwcaDir, creator, alog);
     }
 
     // set resource type, if it hasn't been set already
@@ -350,22 +298,20 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
 
   /**
    * Creates a resource from an IPT Resource folder. The purpose is to preserve the original source files and mappings.
-   * The managers, created date, last publication date, version history, version number, DOI(s), publication status,
-   * and registration info is all cleared. The creator and modifier are set to the current creator.
+   * The managers, created date, last publication date, and registration info is all cleared. The creator and modifier
+   * are set to the current creator.
    * </p>
    * This method must ensure that the folder has a unique name relative to the other resource's shortnames, otherwise
    * it tries to rename the folder using the supplied shortname. If neither of these yield a unique shortname,
    * an exception is thrown alerting the user they should try again with a unique name.
-   *
+   * 
    * @param shortname resource shortname
-   * @param folder    IPT resource folder
-   * @param creator   Creator
-   * @param alog      action logging
-   *
+   * @param folder IPT resource folder (in tmp directory of IPT data_dir)
+   * @param creator Creator
+   * @param alog action logging
    * @return Resource created or null if it was unsuccessful
-   *
    * @throws AlreadyExistingException if a unique shortname could not be determined
-   * @throws ImportException          if a problem occurred trying to create the new Resource
+   * @throws ImportException if a problem occurred trying to create the new Resource
    */
   private Resource createFromIPTResourceFolder(String shortname, File folder, User creator, ActionLogger alog)
     throws AlreadyExistingException, ImportException {
@@ -382,7 +328,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       FileUtils.copyDirectory(folder, dest);
 
       // proceed with resource creation (using destination folder in data_dir)
-      res = loadFromDir(dest, creator, alog);
+      res = loadFromDir(dest, alog);
 
       // ensure this resource is safe to import!
       if (res != null) {
@@ -398,30 +344,15 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
         res.setLastPublished(null);
         // reset organization
         res.setOrganisation(null);
-        // clear registration
+        // reset isRegistered, do this by resetting key
         res.setKey(null);
         // set publication status to Private
         res.setStatus(PublicationStatus.PRIVATE);
-        // set number of records published to 0
+        // set rowIterator published to 0
         res.setRecordsPublished(0);
-        // reset version number
-        res.setEmlVersion(Constants.INITIAL_RESOURCE_VERSION);
-        // reset DOI
-        res.setDoi(null);
-        res.setIdentifierStatus(IdentifierStatus.UNRESERVED);
-        res.setDoiOrganisationKey(null);
-        // reset change summary
-        res.setChangeSummary(null);
-        // remove all VersionHistory
-        res.getVersionHistory().clear();
-        // turn off auto-publication
-        res.setPublicationMode(PublicationMode.AUTO_PUBLISH_OFF);
-        res.setUpdateFrequency(null);
-        res.setNextPublished(null);
-        // reset other last modified dates
-        res.setMetadataModified(null);
-        res.setMappingsModified(null);
-        res.setSourcesModified(null);
+        // set isPublished to false
+        res.isPublished();
+
         // add resource to IPT
         save(res);
       }
@@ -438,20 +369,72 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Determine whether the directory represents an IPT Resource directory or not. To qualify, directory must contain
-   * at least a resource.xml and eml.xml file.
-   *
-   * @param dir directory where compressed file was decompressed
-   *
-   * @return true if it is an IPT Resource folder or false otherwise
+   * Determine whether the decompressed file represents an IPT Resource folder or not. To qualify, the root
+   * folder must contain at the very least a resource.xml file, and an eml.xml file.
+   * 
+   * @param tmpDir folder where compressed file was decompressed
+   * @return if there is an IPT Resource folder or not that has been extracted in the tmpDir
    */
-  private boolean isIPTResourceFolder(File dir) {
-    if (dir.exists() && dir.isDirectory()) {
-      File persistenceFile = new File(dir, PERSISTENCE_FILE);
-      File emlFile = new File(dir, DataDir.EML_XML_FILENAME);
-      return persistenceFile.isFile() && emlFile.isFile();
+  private boolean isIPTResourceFolder(File tmpDir) {
+    boolean foundResourceFile = false;
+    boolean foundEmlFile = false;
+    if (tmpDir.exists() && tmpDir.isDirectory()) {
+      // get the compressed folder's root folder
+      File[] contents = tmpDir.listFiles();
+      if (contents == null) {
+        return false;
+      } else if (contents.length != 1) {
+        return false;
+      } else {
+        File root = contents[0];
+        // differentiate between single file and potential resource folder
+        if (root.isDirectory()) {
+          // return all files in root directory, and filter by .xml files
+          for (File f : root.listFiles(new XmlFilenameFilter())) {
+            // have we found the resource.xml file?
+            if (f.getName().equalsIgnoreCase(PERSISTENCE_FILE)) {
+              foundResourceFile = true;
+            }
+            // have we found the eml.xml file?
+            if (f.getName().equalsIgnoreCase(DataDir.EML_XML_FILENAME)) {
+              foundEmlFile = true;
+            }
+          }
+        } else {
+          log.debug("A single file has been encountered");
+        }
+      }
     }
-    return false;
+    return (foundEmlFile && foundResourceFile);
+  }
+
+  /**
+   * Try to locate a DwC-A located inside a parent folder, open it, and return the Archive.
+   * 
+   * @param tmpDir folder where compressed file was decompressed
+   * @return the Archive, or null if none exists
+   * @throws UnsupportedArchiveException if the DwC-A was invalid
+   * @throws IOException if the DwC-A could not be opened
+   */
+  protected Archive openArchiveInsideParentFolder(File tmpDir) throws UnsupportedArchiveException, IOException {
+    if (tmpDir.exists() && tmpDir.isDirectory()) {
+      // get the compressed folder's root folder
+      File[] contents = tmpDir.listFiles();
+      if (contents == null) {
+        return null;
+      } else if (contents.length != 1) {
+        return null;
+      } else {
+        File root = contents[0];
+        // differentiate between single file and potential DwC-A folder
+        if (root.isDirectory()) {
+          return ArchiveFactory.openArchive(root);
+        } else {
+          log.debug("A single file has been encountered");
+        }
+      }
+    }
+    return null;
   }
 
   /**
@@ -459,88 +442,77 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    */
   private static class XmlFilenameFilter implements FilenameFilter {
 
-    public boolean accept(File dir, String name) {
+    public boolean accept(File dir, String name)
+    {
       return name != null && name.toLowerCase().endsWith(".xml");
     }
   }
 
   public Resource create(String shortname, String type, User creator) throws AlreadyExistingException {
-    Preconditions.checkNotNull(shortname);
-    // check if existing already
-    if (get(shortname) != null) {
-      throw new AlreadyExistingException();
-    }
-    Resource res = new Resource();
-    res.setShortname(shortname.toLowerCase());
-    res.setCreated(new Date());
-    res.setCreator(creator);
-    res.setCoreType(type);
-    // create dir
-    try {
-      save(res);
-      log.info("Created resource " + res.getShortname());
-    } catch (InvalidConfigException e) {
-      log.error("Error creating resource", e);
-      return null;
+    Resource res = null;
+    if (shortname != null) {
+      // convert short name to lower case
+      String lower = shortname.toLowerCase();
+      // check if existing already
+      if (resources.containsKey(lower)) {
+        throw new AlreadyExistingException();
+      }
+      res = new Resource();
+      res.setShortname(lower);
+      res.setCreated(new Date());
+      res.setCreator(creator);
+      res.setCertNameFile("0");
+      if (type != null) {
+        res.setCoreType(type);
+      }
+      // create dir
+      try {
+        save(res);
+        log.info("Created resource " + res.getShortname());
+      } catch (InvalidConfigException e) {
+        log.error("Error creating resource", e);
+        return null;
+      }
     }
     return res;
   }
 
   private Resource createFromArchive(String shortname, File dwca, User creator, ActionLogger alog)
     throws AlreadyExistingException, ImportException, InvalidFilenameException {
-    Preconditions.checkNotNull(shortname);
-    // check if existing already
-    if (get(shortname) != null) {
-      throw new AlreadyExistingException();
-    }
     Resource resource;
     try {
-      // try to read dwca
-      Archive arch = ArchiveFactory.openArchive(dwca);
-
-      if (arch.getCore() == null) {
-        alog.error("manage.resource.create.core.invalid");
-        throw new ImportException("Darwin core archive is invalid and does not have a core mapping");
-      }
-
-      if (arch.getCore().getRowType() == null) {
-        alog.error("manage.resource.create.core.invalid.rowType");
-        throw new ImportException("Darwin core archive is invalid, core mapping has no rowType");
+      // open the dwca, assuming it is located inside a parent folder
+      Archive arch = openArchiveInsideParentFolder(dwca);
+      if (arch == null) {
+        // otherwise, open the dwca with dwca reader
+        arch = ArchiveFactory.openArchive(dwca);
       }
 
       // keep track of source files as a dwca might refer to the same source file multiple times
       Map<String, TextFileSource> sources = new HashMap<String, TextFileSource>();
+      if (arch.getCore() != null) {
 
-      // determine core type for the resource based on the rowType
-      Term coreRowType = arch.getCore().getRowType();
-      CoreRowType resourceType;
-      if (coreRowType.equals(DwcTerm.Taxon)) {
-        resourceType = CoreRowType.CHECKLIST;
-      } else if (coreRowType.equals(DwcTerm.Occurrence)) {
-        resourceType = CoreRowType.OCCURRENCE;
-      } else if (coreRowType.equals(DwcTerm.Event)) {
-        resourceType = CoreRowType.SAMPLINGEVENT;
-      } else {
-        resourceType = CoreRowType.OTHER;
-      }
-
-      // create new resource
-      resource = create(shortname, resourceType.toString().toUpperCase(Locale.ENGLISH), creator);
-
-      // read core source+mappings
-      TextFileSource s = importSource(resource, arch.getCore());
-      sources.put(arch.getCore().getLocation(), s);
-      ExtensionMapping map = importMappings(alog, arch.getCore(), s);
-      resource.addMapping(map);
-
-      // if extensions are being used..
-      // the core must contain an id element that indicates the identifier for a record
-      if (!arch.getExtensions().isEmpty()) {
-        if (map.getIdColumn() == null) {
-          alog.error("manage.resource.create.core.invalid.id");
-          throw new ImportException("Darwin core archive is invalid, core mapping has no id element");
+        // determine coreType for the resource based on the rowType
+        String coreRowType = StringUtils.trimToNull(arch.getCore().getRowType());
+        if (Constants.DWC_ROWTYPE_TAXON.equalsIgnoreCase(coreRowType)) {
+          // Taxon
+          coreRowType = StringUtils.capitalize(CoreRowType.CHECKLIST.toString().toLowerCase());
+        } else if (Constants.DWC_ROWTYPE_OCCURRENCE.equalsIgnoreCase(coreRowType)) {
+          // Occurrence
+          coreRowType = StringUtils.capitalize(CoreRowType.OCCURRENCE.toString().toLowerCase());
+        } else {
+          coreRowType = StringUtils.capitalize(CoreRowType.OTHER.toString().toLowerCase());
         }
 
+        // create new resource
+        resource = create(shortname, coreRowType, creator);
+
+        // read core source+mappings
+        TextFileSource s = importSource(resource, arch.getCore());
+        sources.put(arch.getCore().getLocation(), s);
+        ExtensionMapping map = importMappings(alog, arch.getCore(), s);
+
+        resource.addMapping(map);
         // read extension sources+mappings
         for (ArchiveFile ext : arch.getExtensions()) {
           if (sources.containsKey(ext.getLocation())) {
@@ -551,35 +523,31 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
             sources.put(ext.getLocation(), s);
           }
           map = importMappings(alog, ext, s);
-          if (map.getIdColumn() == null) {
-            alog.error("manage.resource.create.core.invalid.coreid");
-            throw new ImportException("Darwin core archive is invalid, extension mapping has no coreId element");
-          }
-
-          // ensure the extension contains a coreId term mapping with the correct coreId index
-          if (resource.getCoreRowType() != null) {
-            updateExtensionCoreIdMapping(map, resource.getCoreRowType());
-          }
           resource.addMapping(map);
         }
+        // try to read metadata
+        Eml eml = readMetadata(resource.getShortname(), arch, alog);
+        if (eml != null) {
+          resource.setEml(eml);
+        }
+        // finally persist the whole thing
+        save(resource);
+
+        if (StringUtils.isBlank(resource.getCoreRowType())) {
+          alog.info("manage.resource.create.success.nocore",
+            new String[] {String.valueOf(resource.getSources().size()), String.valueOf(resource.getMappings().size())});
+        } else {
+          alog.info("manage.resource.create.success",
+            new String[] {resource.getCoreRowType(), String.valueOf(resource.getSources().size()),
+              String.valueOf(resource.getMappings().size())});
+        }
+
+      } else {
+        alog.warn("manage.resource.create.core.invalid");
+        throw new ImportException("Darwin core archive is invalid and does not have a core mapping");
       }
 
-      // try to read metadata
-      Eml eml = readMetadata(resource.getShortname(), arch, alog);
-      if (eml != null) {
-        resource.setEml(eml);
-      }
-
-      // finally persist the whole thing
-      save(resource);
-
-      alog.info("manage.resource.create.success",
-        new String[] {Strings.nullToEmpty(resource.getCoreRowType()), String.valueOf(resource.getSources().size()),
-          String.valueOf(resource.getMappings().size())});
     } catch (UnsupportedArchiveException e) {
-      alog.warn(e.getMessage(), e);
-      throw new ImportException(e);
-    } catch (InvalidConfigException e) {
       alog.warn(e.getMessage(), e);
       throw new ImportException(e);
     } catch (IOException e) {
@@ -591,50 +559,18 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Method ensures an Extension's mapping:
-   * a) always contains the coreId term mapping (if it doesn't exist yet)
-   * b) coreId element's index is always the same as the coreId term's index (see issue #1229)
-   *
-   * @param mapping             an extension's mapping (ExtensionMapping)
-   * @param resourceCoreRowType resource's core row type
-   */
-  private void updateExtensionCoreIdMapping(ExtensionMapping mapping, String resourceCoreRowType) {
-    Preconditions.checkNotNull(mapping.getIdColumn(), "The extension must contain a coreId element");
-
-    String coreIdTermQName = AppConfig.coreIdTerm(resourceCoreRowType);
-    PropertyMapping coreIdTermPropertyMapping = mapping.getField(coreIdTermQName);
-    if (coreIdTermPropertyMapping == null) {
-      Term coreIdTerm = TERM_FACTORY.findTerm(coreIdTermQName);
-      PropertyMapping coreIdTermMapping = new PropertyMapping(new ArchiveField(mapping.getIdColumn(), coreIdTerm));
-      mapping.getFields().add(coreIdTermMapping);
-    } else {
-      if (coreIdTermPropertyMapping.getIndex() != null && !coreIdTermPropertyMapping.getIndex()
-        .equals(mapping.getIdColumn())) {
-        mapping.setIdColumn(coreIdTermPropertyMapping.getIndex());
-      }
-    }
-  }
-
-  /**
    * Create new resource from eml file.
-   *
+   * 
    * @param shortname resource shortname
-   * @param emlFile   eml file
-   * @param creator   User creating resource
-   * @param alog      ActionLogger
-   *
+   * @param emlFile eml file
+   * @param creator User creating resource
+   * @param alog ActionLogger
    * @return resource created
-   *
    * @throws AlreadyExistingException if the resource created uses a shortname that already exists
-   * @throws ImportException          if the eml file could not be read/parsed
+   * @throws ImportException if the eml file could not be read/parsed
    */
   private Resource createFromEml(String shortname, File emlFile, User creator, ActionLogger alog)
     throws AlreadyExistingException, ImportException {
-    Preconditions.checkNotNull(shortname);
-    // check if existing already
-    if (get(shortname) != null) {
-      throw new AlreadyExistingException();
-    }
     Eml eml;
     try {
       // copy eml file to data directory (with name eml.xml) and populate Eml instance
@@ -659,8 +595,6 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     xstream.alias("sqlsource", SqlSource.class);
     xstream.alias("mapping", ExtensionMapping.class);
     xstream.alias("field", PropertyMapping.class);
-    xstream.alias("versionhistory", VersionHistory.class);
-    xstream.alias("doi", DOI.class);
 
     // transient properties
     xstream.omitField(Resource.class, "shortname");
@@ -687,9 +621,9 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     xstream.registerConverter(jdbcInfoConverter);
   }
 
-  public void delete(Resource resource, boolean remove) throws IOException, DeletionNotAllowedException {
+  public void delete(Resource resource) throws IOException, DeletionNotAllowedException {
     // deregister resource?
-    if (resource.isRegistered()) {
+    if (resource.getKey() != null) {
       try {
         registryManager.deregister(resource);
       } catch (RegistryException e) {
@@ -697,13 +631,10 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
         throw new DeletionNotAllowedException(Reason.REGISTRY_ERROR, e.getMessage());
       }
     }
-
-    // remove from data dir?
-    if (remove) {
-      FileUtils.forceDelete(dataDir.resourceFile(resource, ""));
-      // remove object
-      resources.remove(resource.getShortname().toLowerCase());
-    }
+    // remove from data dir
+    FileUtils.forceDelete(dataDir.resourceFile(resource, ""));
+    // remove object
+    resources.remove(resource.getShortname().toLowerCase());
   }
 
   /**
@@ -712,7 +643,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   private void generateDwca(Resource resource) {
     // use threads to run in the background as sql sources might take a long time
     GenerateDwca worker = dwcaFactory.create(resource, this);
-    Future<Map<String, Integer>> f = executor.submit(worker);
+    Future<Integer> f = executor.submit(worker);
     processFutures.put(resource.getShortname(), f);
     // make sure we have at least a first report for this resource
     worker.report();
@@ -725,43 +656,64 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return resources.get(shortname.toLowerCase());
   }
 
-  /**
-   * Creates an ExtensionMapping from an ArchiveFile, which encapsulates information about a file contained
-   * within a Darwin Core Archive.
-   *
-   * @param alog ActionLogger
-   * @param af ArchiveFile
-   * @param source source file corresponding to ArchiveFile
-   *
-   * @return ExtensionMapping created from ArchiveFile
-   * @throws InvalidConfigException if ExtensionMapping could not be created because the ArchiveFile uses
-   * an extension that has not been installed yet.
-   */
-  @NotNull
+  public long getDwcaSize(Resource resource) {
+    File data = dataDir.resourceDwcaFile(resource.getShortname());
+    return data.length();
+  }
+
+  public long getEmlSize(Resource resource) {
+    File data = dataDir.resourceEmlFile(resource.getShortname(), resource.getEmlVersion());
+    return data.length();
+  }
+
+  public URL getResourceLink(String shortname) {
+    URL url = null;
+    try {
+      url = new URL(cfg.getBaseUrl() + RESOURCE_IDENTIFIER_LINK_PART + shortname);
+    } catch (MalformedURLException e) {
+      log.error(e);
+    }
+    return url;
+  }
+
+  public URL getPublicResourceLink(String shortname) {
+    URL url = null;
+    try {
+      url = new URL(cfg.getBaseUrl() + RESOURCE_PUBLIC_LINK_PART + shortname);
+    } catch (MalformedURLException e) {
+      log.error(e);
+    }
+    return url;
+  }
+
+  public long getRtfSize(Resource resource) {
+    File data = dataDir.resourceRtfFile(resource.getShortname());
+    return data.length();
+  }
+  
+  public long getPdfSize(Resource resource) {
+	  //File data = dataDir.resourceRtfFile(resource.getShortname());
+	  File data = dataDir.resourcePdfFile(resource.getShortname());
+	  return data.length();
+  }
+  
+  public boolean isPdfExisting(String shortName) {
+	    File pdfFile = dataDir.resourcePdfFile(shortName);
+	    return pdfFile.exists();
+  }
+
   private ExtensionMapping importMappings(ActionLogger alog, ArchiveFile af, Source source) {
     ExtensionMapping map = new ExtensionMapping();
-    Extension ext = extensionManager.get(af.getRowType().qualifiedName());
-    if (ext == null) {
-      // cleanup source file immediately
-      if (source.isFileSource()) {
-        File file = ((TextFileSource) source).getFile();
-        boolean deleted = FileUtils.deleteQuietly(file);
-        // to bypass "Unable to delete file" error on Windows, run garbage collector to clean up file i/o mapping
-        if (!deleted) {
-          System.gc();
-          FileUtils.deleteQuietly(file);
-        }
-      }
-      alog.warn("manage.resource.create.rowType.null", new String[] {af.getRowType().qualifiedName()});
-      throw new InvalidConfigException(TYPE.INVALID_EXTENSION, "Resource references non-installed extension");
-    }
     map.setSource(source);
+    Extension ext = extensionManager.get(af.getRowType());
+    if (ext == null) {
+      alog.warn("manage.resource.create.rowType.null", new String[] {af.getRowType()});
+      return null;
+    }
     map.setExtension(ext);
 
-    // set ID column (warning: handmade DwC-A can be missing id index)
-    if (af.getId() != null) {
-      map.setIdColumn(af.getId().getIndex());
-    }
+    // set ID column
+    map.setIdColumn(af.getId().getIndex());
 
     Set<PropertyMapping> fields = new TreeSet<PropertyMapping>();
     // iterate over each field to make sure its part of the extension we know
@@ -778,8 +730,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return map;
   }
 
-  private TextFileSource importSource(Resource config, ArchiveFile af)
-    throws ImportException, InvalidFilenameException {
+  private TextFileSource importSource(Resource config, ArchiveFile af) throws ImportException,
+    InvalidFilenameException {
     File extFile = af.getLocationFile();
     TextFileSource s = (TextFileSource) sourceManager.add(config, extFile, af.getLocation());
     SourceManagerImpl.copyArchiveFileProperties(af, s);
@@ -788,7 +740,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     // make an adjustment now that the exact number of header rows are known
     if (s.getIgnoreHeaderLines() != 1) {
       log.info("Adjusting row count to " + (s.getRows() + 1 - s.getIgnoreHeaderLines()) + " from " + s.getRows()
-               + " since header count is declared as " + s.getIgnoreHeaderLines());
+        + " since header count is declared as " + s.getIgnoreHeaderLines());
     }
     s.setRows(s.getRows() + 1 - s.getIgnoreHeaderLines());
 
@@ -796,32 +748,27 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   public boolean isEmlExisting(String shortName) {
-    File emlFile = dataDir.resourceEmlFile(shortName);
+    File emlFile = dataDir.resourceEmlFile(shortName, null);
     return emlFile.exists();
   }
 
   public boolean isLocked(String shortname, BaseAction action) {
     if (processFutures.containsKey(shortname)) {
       Resource resource = get(shortname);
-      BigDecimal version = resource.getEmlVersion();
+      String sVersion = String.valueOf(resource.getEmlVersion());
 
       // is listed as locked but task might be finished, check
-      Future<Map<String, Integer>> f = processFutures.get(shortname);
+      Future<Integer> f = processFutures.get(shortname);
       // if this task finished
       if (f.isDone()) {
-        // remove process from locking list immediately! Fixes Issue 1141
-        processFutures.remove(shortname);
         boolean succeeded = false;
         String reasonFailed = null;
         Throwable cause = null;
         try {
-          // store record counts by extension
-          resource.setRecordsByExtension(f.get());
-          // populate core record count
-          Integer recordCount = resource.getRecordsByExtension().get(Strings.nullToEmpty(resource.getCoreRowType()));
-          resource.setRecordsPublished(recordCount == null ? 0 : recordCount);
+          // retrieve resource record count (number of records published in DwC-A)
+          Integer recordCount = f.get();
           // finish publication (update registration, persist resource changes)
-          publishEnd(resource, action, version);
+          publishEnd(resource, recordCount, action);
           // important: indicate publishing finished successfully!
           succeeded = true;
         } catch (ExecutionException e) {
@@ -846,14 +793,12 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
           // if publication was successful..
           if (succeeded) {
             // update StatusReport on publishing page
-            String msg =
-              action.getText("publishing.success", new String[] {version.toPlainString(), resource.getShortname()});
+            String msg = action.getText("publishing.success", new String[] {sVersion, resource.getShortname()});
             StatusReport updated = new StatusReport(true, msg, getTaskMessages(shortname));
             processReports.put(shortname, updated);
           } else {
             // alert user publication failed
-            String msg =
-              action.getText("publishing.failed", new String[] {version.toPlainString(), shortname, reasonFailed});
+            String msg = action.getText("publishing.failed", new String[] {sVersion, shortname, reasonFailed});
             action.addActionError(msg);
 
             // update StatusReport on publishing page
@@ -863,11 +808,13 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
             }
 
             // the previous version needs to be rolled back
-            restoreVersion(resource, version, action);
+            restoreVersion(resource, resource.getLastVersion(), action);
 
             // keep track of how many failures on auto publication have happened
             processFailures.put(resource.getShortname(), new Date());
           }
+          // remove process from locking list
+          processFutures.remove(shortname);
         }
         return false;
       }
@@ -880,18 +827,20 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return isLocked(shortname, new BaseAction(textProvider, cfg, registrationManager));
   }
 
+  public boolean isRtfExisting(String shortName) {
+    File rtfFile = dataDir.resourceRtfFile(shortName);
+    return rtfFile.exists();
+  }
+
   public List<Resource> latest(int startPage, int pageSize) {
     List<Resource> resourceList = new ArrayList<Resource>();
-    for (Resource r : resources.values()) {
-      VersionHistory latestVersion = r.getLastPublishedVersion();
-      if (latestVersion != null) {
-        if (!latestVersion.getPublicationStatus().equals(PublicationStatus.DELETED) &&
-            !latestVersion.getPublicationStatus().equals(PublicationStatus.PRIVATE)) {
-          resourceList.add(r);
-        }
+    for (Resource resource : resources.values()) {
+      if (!resource.getStatus().equals(PublicationStatus.PRIVATE)) {
+        resourceList.add(resource);
       }
     }
     Collections.sort(resourceList, new Comparator<Resource>() {
+
       public int compare(Resource r1, Resource r2) {
         if (r1 == null || r1.getModified() == null) {
           return 1;
@@ -923,24 +872,6 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return result;
   }
 
-  public List<Resource> listPublishedPublicVersions() {
-    List<Resource> result = new ArrayList<Resource>();
-    for (Resource r : resources.values()) {
-      List<VersionHistory> history = r.getVersionHistory();
-      if (!history.isEmpty()) {
-        VersionHistory latestVersion = history.get(0);
-        if (!latestVersion.getPublicationStatus().equals(PublicationStatus.DELETED) &&
-            !latestVersion.getPublicationStatus().equals(PublicationStatus.PRIVATE) &&
-            latestVersion.getReleased() != null) {
-          result.add(r);
-        }
-      } else if (r.isRegistered()) { // for backwards compatibility with resources published prior to v2.2
-        result.add(r);
-      }
-    }
-    return result;
-  }
-
   public List<Resource> list(User user) {
     List<Resource> result = new ArrayList<Resource>();
     // select basedon user rights - for testing return all resources for now
@@ -952,45 +883,27 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return result;
   }
 
-  public int load(File resourcesDir, User creator) {
+  public int load() {
+    File resourcesDir = dataDir.dataFile(DataDir.RESOURCES_DIR);
     resources.clear();
     int counter = 0;
-    int counterDeleted = 0;
-    File[] files = resourcesDir.listFiles();
-    if (files != null) {
-      for (File resourceDir : files) {
-        if (resourceDir.isDirectory()) {
-          // list of files and folders in resource directory, excluding .DS_Store
-          File[] resourceDirFiles = resourceDir.listFiles(new FilenameFilter() {
-            @Override
-            public boolean accept(File dir, String name) {
-              return !name.equalsIgnoreCase(".DS_Store");
-            }
-          });
-
-          if (resourceDirFiles == null) {
-            log.error("Resource directory " + resourceDir.getName() + " could not be read. Please verify its content");
-          } else if (resourceDirFiles.length == 0) {
-            log.warn("Cleaning up empty resource directory " + resourceDir.getName());
-            FileUtils.deleteQuietly(resourceDir);
-            counterDeleted++;
-          } else if (resourceDirFiles.length == 1) {
-            log.warn("Cleaning up invalid resource directory " + resourceDir.getName() + " with single file: " + resourceDirFiles[0].getName());
-            FileUtils.deleteQuietly(resourceDir);
-            counterDeleted++;
-          } else {
+    if (resourcesDir != null) {
+      File[] files = resourcesDir.listFiles();
+      if (files != null) {
+        for (File resourceDir : files) {
+          if (resourceDir.isDirectory()) {
             try {
-              log.debug("Loading resource from directory " + resourceDir.getName());
-              addResource(loadFromDir(resourceDir, creator));
+              addResource(loadFromDir(resourceDir));
               counter++;
             } catch (InvalidConfigException e) {
-              log.error("Can't load resource " + resourceDir.getName(), e);
+              log.error("Cant load resource " + resourceDir.getName(), e);
             }
           }
         }
+        log.info("Loaded " + counter + " resources into memory altogether.");
+      } else {
+        log.info("Data directory does not hold a resources directory: " + dataDir.dataFile(""));
       }
-      log.info("Loaded " + counter + " resources into memory altogether.");
-      log.info("Cleaned up " + counterDeleted + " resources altogether.");
     } else {
       log.info("Data directory does not hold a resources directory: " + dataDir.dataFile(""));
     }
@@ -1000,34 +913,36 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   /**
    * Loads a resource's metadata from its eml.xml file located inside its resource directory. If no eml.xml file was
    * found, the resource is loaded with an empty EML instance.
-   *
+   * 
    * @param resource resource
+   * @return EML object loaded from eml.xml file or a new EML instance if none found
    */
-  private void loadEml(Resource resource) {
-    File emlFile = dataDir.resourceEmlFile(resource.getShortname());
-    // load resource metadata, use US Locale to interpret it because uses '.' for decimal separator
+  private Eml loadEml(Resource resource) {
+    File emlFile = dataDir.resourceEmlFile(resource.getShortname(), null);
+    // US Locale is used because uses '.' for decimal separator
     Eml eml = EmlUtils.loadWithLocale(emlFile, Locale.US);
+    // load resource metadata
     resource.setEml(eml);
+    // udpate EML with latest resource basics (version and GUID)
+    syncEmlWithResource(resource);
+    return eml;
   }
 
   /**
-   * Calls loadFromDir(File, User, ActionLogger), inserting a new instance of ActionLogger.
-   *
+   * Calls loadFromDir(File, ActionLogger), inserting a new instance of ActionLogger.
+   * 
    * @param resourceDir resource directory
-   * @param creator User that created resource (only used to populate creator when missing)
-   *
    * @return loaded Resource
    */
-  @VisibleForTesting
-  protected Resource loadFromDir(File resourceDir, @Nullable User creator) {
-    return loadFromDir(resourceDir, creator, new ActionLogger(log, new BaseAction(textProvider, cfg, registrationManager)));
+  protected Resource loadFromDir(File resourceDir) {
+    return loadFromDir(resourceDir, new ActionLogger(log, new BaseAction(textProvider, cfg, registrationManager)));
   }
 
   /**
    * Reads a complete resource configuration (resource config & eml) from the resource config folder
    * and returns the Resource instance for the internal in memory cache.
    */
-  private Resource loadFromDir(File resourceDir, @Nullable User creator, ActionLogger alog) throws InvalidConfigException {
+  private Resource loadFromDir(File resourceDir, ActionLogger alog) throws InvalidConfigException {
     if (resourceDir.exists()) {
       // load full configuration from resource.xml and eml.xml files
       String shortname = resourceDir.getName();
@@ -1035,13 +950,6 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
         File cfgFile = dataDir.resourceFile(shortname, PERSISTENCE_FILE);
         InputStream input = new FileInputStream(cfgFile);
         Resource resource = (Resource) xstream.fromXML(input);
-
-        // populate missing creator - it cannot be null! (this fixes issue #1309)
-        if (creator != null && resource.getCreator() == null) {
-          resource.setCreator(creator);
-          log.warn("On load, populated missing creator for resource: " + shortname);
-        }
-
         // non existing users end up being a NULL in the set, so remove them
         // shouldnt really happen - but people can even manually cause a mess
         resource.getManagers().remove(null);
@@ -1089,36 +997,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
             frSrc.setFile(dataDir.sourceFile(resource, frSrc));
           }
         }
-
-        // pre v2.2 resources: set IdentifierStatus if null
-        if (resource.getIdentifierStatus() == null) {
-          resource.setIdentifierStatus(IdentifierStatus.UNRESERVED);
-        }
-
-        // load eml (this must be done before trying to convert version below)
+        // load eml
         loadEml(resource);
-
-        // pre v2.2 resources: convert resource version from integer to major_version.minor_version style
-        // also convert/rename eml, rtf, and dwca versioned files also
-        BigDecimal converted = convertVersion(resource);
-        if (converted != null) {
-          updateResourceVersion(resource, resource.getEmlVersion(), converted);
-        }
-
-        // pre v2.2 resources: construct a VersionHistory for last published version (if appropriate)
-        VersionHistory history = constructVersionHistoryForLastPublishedVersion(resource);
-        if (history != null) {
-          resource.addVersionHistory(history);
-        }
-
-        // pre v2.2.1 resources: rename dwca.zip to dwca-18.0.zip (where 18.0 is the last published version for example)
-        if (resource.getLastPublishedVersionsVersion() != null) {
-          renameDwcaToIncludeVersion(resource, resource.getLastPublishedVersionsVersion());
-        }
-
-        // update EML with latest resource basics (version and GUID)
-        syncEmlWithResource(resource);
-
         log.debug("Read resource configuration for " + shortname);
         return resource;
       } catch (FileNotFoundException e) {
@@ -1131,126 +1011,12 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Convert integer version number to major_version.minor_version version number. Please note IPTs before v2.2 used
-   * integer-based version numbers.
-   *
-   * @param resource resource
-   *
-   * @return converted version number, or null if no conversion happened
-   */
-  protected BigDecimal convertVersion(Resource resource) {
-    if (resource.getEmlVersion() != null) {
-      BigDecimal version = resource.getEmlVersion();
-      // special conversion: 0 -> 1.0
-      if (version.equals(BigDecimal.ZERO)) {
-        return Constants.INITIAL_RESOURCE_VERSION;
-      } else if (version.scale() == 0) {
-        BigDecimal majorMinorVersion = version.setScale(1, RoundingMode.CEILING);
-        log.debug("Converted version [" + version.toPlainString() + "] to [" + majorMinorVersion.toPlainString() + "]");
-        return majorMinorVersion;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Update a resource's version, and rename its eml, rtf, and dwca versioned files to have the new version also.
-   *
-   * @param resource   resource to update
-   * @param oldVersion old version number
-   * @param newVersion new version number
-   *
-   * @return resource whose version number and files' version numbers have been updated
-   */
-  protected Resource updateResourceVersion(Resource resource, BigDecimal oldVersion, BigDecimal newVersion) {
-    Preconditions.checkNotNull(resource);
-    Preconditions.checkNotNull(oldVersion);
-    Preconditions.checkNotNull(newVersion);
-    // proceed if old and new versions are not equal in both value and scale - comparison done using .equals
-    if (!oldVersion.equals(newVersion)) {
-      try {
-        // rename e.g. eml-18.xml to eml-18.0.xml (if eml-18.xml exists)
-        File oldEml = dataDir.resourceEmlFile(resource.getShortname(), oldVersion);
-        File newEml = dataDir.resourceEmlFile(resource.getShortname(), newVersion);
-        if (oldEml.exists() && !newEml.exists()) {
-          Files.move(oldEml, newEml);
-        }
-
-        // rename e.g. zvv-18.rtf to zvv-18.0.rtf
-        File oldRtf = dataDir.resourceRtfFile(resource.getShortname(), oldVersion);
-        File newRtf = dataDir.resourceRtfFile(resource.getShortname(), newVersion);
-        if (oldRtf.exists() && !newRtf.exists()) {
-          Files.move(oldRtf, newRtf);
-        }
-
-        // rename e.g. dwca-18.zip to dwca-18.0.zip
-        File oldDwca = dataDir.resourceDwcaFile(resource.getShortname(), oldVersion);
-        File newDwca = dataDir.resourceDwcaFile(resource.getShortname(), newVersion);
-        if (oldDwca.exists() && !newDwca.exists()) {
-          Files.move(oldDwca, newDwca);
-        }
-
-        // if all renames were successful (didn't throw an exception), set new version
-        resource.setEmlVersion(newVersion);
-      } catch (IOException e) {
-        log.error("Failed to update version number for " + resource.getShortname(), e);
-        throw new InvalidConfigException(TYPE.CONFIG_WRITE,
-          "Failed to update version number for " + resource.getShortname() + ": " + e.getMessage());
-      }
-    }
-    return resource;
-  }
-
-  /**
-   * Rename a resource's dwca.zip to have the last published version, e.g. dwca-18.0.zip
-   *
-   * @param resource resource to update
-   * @param version  last published version number
-   */
-  protected void renameDwcaToIncludeVersion(Resource resource, BigDecimal version) {
-    Preconditions.checkNotNull(resource);
-    Preconditions.checkNotNull(version);
-    File unversionedDwca = dataDir.resourceDwcaFile(resource.getShortname());
-    File versionedDwca = dataDir.resourceDwcaFile(resource.getShortname(), version);
-    // proceed if resource has previously been published, and versioned dwca does not exist
-    if (unversionedDwca.exists() && !versionedDwca.exists()) {
-      try {
-        Files.move(unversionedDwca, versionedDwca);
-        log.debug("Renamed dwca.zip to " + versionedDwca.getName());
-      } catch (IOException e) {
-        log.error("Failed to rename dwca.zip file name with version number for " + resource.getShortname(), e);
-        throw new InvalidConfigException(TYPE.CONFIG_WRITE,
-          "Failed to update version number for " + resource.getShortname() + ": " + e.getMessage());
-      }
-    }
-  }
-
-  /**
-   * Construct VersionHistory for last published version of resource, if resource has been published but had no
-   * VersionHistory. Please note IPTs before v2.2 had no list of VersionHistory.
-   *
-   * @param resource resource
-   *
-   * @return VersionHistory, or null if no VersionHistory needed to be created.
-   */
-  protected VersionHistory constructVersionHistoryForLastPublishedVersion(Resource resource) {
-    if (resource.isPublished() && resource.getVersionHistory().isEmpty()) {
-      VersionHistory vh =
-        new VersionHistory(resource.getEmlVersion(), resource.getLastPublished(), resource.getStatus());
-      vh.setRecordsPublished(resource.getRecordsPublished());
-      return vh;
-    }
-    return null;
-  }
-
-  /**
    * The resource's coreType could be null. This could happen because before 2.0.3 it was not saved to resource.xml.
    * During upgrades to 2.0.3, a bug in MetadataAction would (wrongly) automatically set the coreType:
    * Checklist resources became Occurrence, and vice versa. This method will try to infer the coreType by matching
    * the coreRowType against the taxon and occurrence rowTypes.
-   *
+   * 
    * @param resource Resource
-   *
    * @return resource with coreType set if it could be inferred, or unchanged if it couldn't be inferred.
    */
   Resource inferCoreType(Resource resource) {
@@ -1259,8 +1025,6 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
         resource.setCoreType(CoreRowType.OCCURRENCE.toString().toLowerCase());
       } else if (Constants.DWC_ROWTYPE_TAXON.equalsIgnoreCase(resource.getCoreRowType())) {
         resource.setCoreType(CoreRowType.CHECKLIST.toString().toLowerCase());
-      } else if (Constants.DWC_ROWTYPE_EVENT.equalsIgnoreCase(resource.getCoreRowType())) {
-        resource.setCoreType(CoreRowType.SAMPLINGEVENT.toString().toLowerCase());
       }
     }
     return resource;
@@ -1271,9 +1035,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    * All versions before 2.0.4 didn't use the vocabulary, so this method is particularly important during upgrades
    * to 2.0.4 and later. Basically, if the subType isn't recognized as belonging to the vocabulary, it is reset as
    * null. That would mean the user would then have to reselect the subtype from the Basic Metadata page.
-   *
+   * 
    * @param resource Resource
-   *
    * @return resource with subtype set using term from dataset_subtype vocabulary (assuming it has been set).
    */
   Resource standardizeSubtype(Resource resource) {
@@ -1296,56 +1059,73 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     }
     return resource;
   }
+  
+  public boolean publish(Resource resource, int version, BaseAction action)
+		throws PublicationException, InvalidConfigException {
+			// prevent null action from being handled
+		if (action == null) {
+		      action = new BaseAction(textProvider, cfg, registrationManager);
+		}
+		    // publish EML
+		publishEml(resource, version);
 
-  public boolean publish(Resource resource, BigDecimal version, BaseAction action)
-    throws PublicationException, InvalidConfigException {
-    // prevent null action from being handled
-    if (action == null) {
-      action = new BaseAction(textProvider, cfg, registrationManager);
-    }
-    // add new version history
-    addOrUpdateVersionHistory(resource, version, false, action);
+		    /*
+		    // publish RTF
+		    publishRtf(resource, version);
+		    */
 
-    // publish EML
-    publishEml(resource, version);
-
-    // publish RTF
-    publishRtf(resource, version);
-
-    // remove StatusReport from previous publishing round
-    StatusReport report = status(resource.getShortname());
-    if (report != null) {
-      processReports.remove(resource.getShortname());
-    }
-
-    // (re)generate dwca asynchronously
-    boolean dwca = false;
-    if (resource.hasMappedData()) {
-      generateDwca(resource);
-      dwca = true;
-    } else {
-      // set number of records published
-      resource.setRecordsPublished(0);
-      // finish publication now
-      publishEnd(resource, action, version);
-    }
-    return dwca;
+		    // (re)generate dwca asynchronously
+		    boolean dwca = false;
+		    if (resource.hasMappedData()) {
+		      generateDwca(resource);
+		      dwca = true;
+		    } else {
+		      // finish publication now
+		      publishEnd(resource, 0, action);
+		    }
+		    return dwca;
   }
+
+  public boolean publish(Resource resource, int version, String nameCert, String lng, BaseAction action)
+	throws PublicationException, InvalidConfigException {
+	// prevent null action from being handled
+	if (action == null) {
+		action = new BaseAction(textProvider, cfg, registrationManager);
+	}
+	
+	// publish EML
+	publishEml(resource, version);
+		    
+	// publish PDF
+	publishPdf(resource, nameCert, action.getBaseURL(), lng);
+
+	// (re)generate dwca asynchronously
+	boolean dwca = false;
+	if (resource.hasMappedData()) {
+		generateDwca(resource);
+		dwca = true;
+	} else {
+		// finish publication now
+		publishEnd(resource, 0, action);
+	}
+	return dwca;
+  }
+  
+  
 
   /**
    * Update the resource's registration (if registered) and persist any changes to the resource.
    * </br>
    * Publishing is split into 2 parts because DwC-A generation is asynchronous. This 2nd part of publishing can only
    * be called after DwC-A has completed successfully.
-   *
+   * 
    * @param resource resource
-   * @param action   action
-   * @param version  version number to finalize publishing
-   *
-   * @throws PublicationException   if publication was unsuccessful
+   * @param recordCount number of records publishes (core file record count)
+   * @param action action
+   * @throws PublicationException if publication was unsuccessful
    * @throws InvalidConfigException if resource configuration could not be saved
    */
-  private void publishEnd(Resource resource, BaseAction action, BigDecimal version)
+  private void publishEnd(Resource resource, int recordCount, BaseAction action)
     throws PublicationException, InvalidConfigException {
     // prevent null action from being handled
     if (action == null) {
@@ -1357,16 +1137,12 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     resource.setLastPublished(new Date());
     // set next published date (if resource configured for auto-publishing)
     updateNextPublishedDate(resource);
-    // register/update DOI
-    executeDoiWorkflow(resource, version, resource.getReplacedEmlVersion(), action);
-    // finalise/update version history
-    addOrUpdateVersionHistory(resource, version, true, action);
+    // set number of records published
+    resource.setRecordsPublished(recordCount);
+    // save the number of records published for version file (needed to display record count on resource version page)
+    saveVersionCount(resource);
     // persist resource object changes
     save(resource);
-    // if archival mode is NOT turned on, don't keep former archive version (version replaced)
-    if (!cfg.isArchivalMode() && version.compareTo(resource.getReplacedEmlVersion()) != 0) {
-      removeArchiveVersion(resource.getShortname(), resource.getReplacedEmlVersion());
-    }
     // final logging
     String msg = action
       .getText("publishing.success", new String[] {String.valueOf(resource.getEmlVersion()), resource.getShortname()});
@@ -1374,288 +1150,61 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     log.info(msg);
   }
 
-  /**
-   * Depending on the state of the resource and its DOI, execute one of the following operations:
-   * - Register DOI
-   * - Update DOI
-   * - Register DOI and replace previous DOI
-   *
-   * @param resource        resource published
-   * @param version         resource version being published
-   * @param versionReplaced resource version being replaced
-   * @param action          action
-   *
-   * @throws PublicationException thrown if any part of DOI workflow failed
-   */
-  private void executeDoiWorkflow(Resource resource, BigDecimal version, BigDecimal versionReplaced, BaseAction action)
-    throws PublicationException {
-    // All DOI operations require resource be publicly available, and resource DOI be PUBLIC/PUBLIC_PENDING_PUBLICATION
-    if (resource.getDoi() != null && resource.isPubliclyAvailable() && (
-      resource.getIdentifierStatus().equals(IdentifierStatus.PUBLIC_PENDING_PUBLICATION) || resource
-        .getIdentifierStatus().equals(IdentifierStatus.PUBLIC))) {
-      if (resource.getIdentifierStatus().equals(IdentifierStatus.PUBLIC_PENDING_PUBLICATION)) {
-        if (resource.isAlreadyAssignedDoi()) {
-          // another new major version that replaces previous version
-          doReplaceDoi(resource, version, versionReplaced);
-          String msg = action.getText("manage.overview.publishing.doi.publish.newMajorVersion.replaces",
-            new String[] {resource.getDoi().toString()});
-          log.info(msg);
-          action.addActionMessage(msg);
-        } else {
-          // initial major version
-          doRegisterDoi(resource, null);
-          String msg = action.getText("manage.overview.publishing.doi.publish.newMajorVersion",
-            new String[] {resource.getDoi().toString()});
-          log.info(msg);
-          action.addActionMessage(msg);
-        }
-      } else {
-        // minor version increment
-        doUpdateDoi(resource);
-        String msg = action.getText("manage.overview.publishing.doi.publish.newMinorVersion",
-          new String[] {resource.getDoi().toString()});
-        log.info(msg);
-        action.addActionMessage(msg);
-      }
-    }
-  }
-
-  /**
-   * Register DOI. Corresponds to a major version change.
-   *
-   * @param resource resource whose DOI will be registered
-   */
-  @VisibleForTesting
-  protected void doRegisterDoi(Resource resource, @Nullable DOI replaced) {
-    Preconditions.checkNotNull(resource);
-
-    if (resource.getDoi() != null && resource.isPubliclyAvailable()) {
-      DataCiteMetadata dataCiteMetadata = null;
-      DOI doi = resource.getDoi();
-      try {
-        // DOI resolves to IPT public resource page
-        URI uri = cfg.getResourceUri(resource.getShortname());
-        dataCiteMetadata = DataCiteMetadataBuilder.createDataCiteMetadata(doi, resource);
-
-        // if this resource (DOI) replaces a former resource version (DOI) add isNewVersionOf RelatedIdentifier
-        if (replaced != null) {
-          DataCiteMetadataBuilder.addIsNewVersionOfDOIRelatedIdentifier(dataCiteMetadata, replaced);
-        }
-
-        registrationManager.getDoiService().register(doi, uri, dataCiteMetadata);
-        resource.setIdentifierStatus(IdentifierStatus.PUBLIC);
-        resource.updateAlternateIdentifierForDOI();
-        resource.updateCitationIdentifierForDOI(); // set DOI as citation identifier
-      } catch (DoiExistsException e) {
-        log.warn(
-          "Received DoiExistsException registering resource meaning this is an existing DOI that should be updated instead",
-          e);
-        try {
-          registrationManager.getDoiService().update(doi, dataCiteMetadata);
-          resource.setIdentifierStatus(
-            IdentifierStatus.PUBLIC); // must transition reused (registered DOI) from public_pending_publication to public
-          resource.updateAlternateIdentifierForDOI();
-          resource.updateCitationIdentifierForDOI(); // set DOI as citation identifier
-        } catch (DoiException e2) {
-          String errorMsg = "Failed to update existing DOI  " + doi.toString() + ": " + e2.getMessage();
-          log.error(errorMsg, e2);
-          throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e2);
-        }
-      } catch (InvalidMetadataException e) {
-        String errorMsg =
-          "Failed to register " + doi.toString() + " because DOI metadata was invalid: " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      } catch (DoiException e) {
-        String errorMsg = "Failed to register " + doi.toString() + ": " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      }
-    } else {
-      throw new InvalidConfigException(TYPE.INVALID_DOI_REGISTRATION,
-        "Resource not in required state to register DOI!");
-    }
-  }
-
-  /**
-   * Update DOI metadata. The DOI URI isn't changed. This is done for each minor version change.
-   *
-   * @param resource resource whose DOI will be updated
-   */
-  @VisibleForTesting
-  protected void doUpdateDoi(Resource resource) {
-    Preconditions.checkNotNull(resource);
-
-    if (resource.getDoi() != null && resource.isPubliclyAvailable()) {
-      DOI doi = resource.getDoi();
-      try {
-        DataCiteMetadata dataCiteMetadata = DataCiteMetadataBuilder.createDataCiteMetadata(doi, resource);
-        registrationManager.getDoiService().update(doi, dataCiteMetadata);
-      } catch (InvalidMetadataException e) {
-        String errorMsg = "Failed to update " + doi.toString() + " metadata: " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      } catch (DoiException e) {
-        String errorMsg = "Failed to update " + doi.toString() + " metadata: " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      }
-    } else {
-      throw new InvalidConfigException(TYPE.INVALID_DOI_REGISTRATION, "Resource not in required state to update DOI!");
-    }
-  }
-
-  /**
-   * Replace DOI currently assigned to resource with new DOI that has been reserved for resource.
-   * This corresponds to a new major version change.
-   *
-   * @param resource resource whose DOI will be registered
-   * @param version new version
-   * @param replacedVersion previous version being replaced
-   */
-  @VisibleForTesting
-  protected void doReplaceDoi(Resource resource, BigDecimal version, BigDecimal replacedVersion) {
-    Preconditions.checkNotNull(resource);
-
-    DOI doiToRegister = resource.getDoi();
-    DOI doiToReplace = resource.getAssignedDoi();
-
-    if (doiToRegister != null && resource.isPubliclyAvailable() && doiToReplace != null
-        && resource.getEmlVersion() != null && resource.getEmlVersion().compareTo(version) == 0
-        && replacedVersion != null && resource.findVersionHistory(replacedVersion) != null) {
-
-      // register new DOI first, indicating it replaces former DOI
-      doRegisterDoi(resource, doiToReplace);
-
-      // update previously assigned DOI, indicating it has been replaced by new DOI
-      try {
-        // reconstruct last published version (version being replaced)
-        File replacedVersionEmlFile = dataDir.resourceEmlFile(resource.getShortname(), replacedVersion);
-        Resource lastPublishedVersion = ResourceUtils
-          .reconstructVersion(replacedVersion, resource.getShortname(), doiToReplace, resource.getOrganisation(),
-            resource.findVersionHistory(replacedVersion), replacedVersionEmlFile, resource.getKey());
-
-        DataCiteMetadata assignedDoiMetadata =
-          DataCiteMetadataBuilder.createDataCiteMetadata(doiToReplace, lastPublishedVersion);
-
-        // add isPreviousVersionOf new resource version registered above
-        DataCiteMetadataBuilder.addIsPreviousVersionOfDOIRelatedIdentifier(assignedDoiMetadata, doiToRegister);
-
-        // update its URI first
-        URI resourceVersionUri = cfg.getResourceVersionUri(resource.getShortname(), replacedVersion);
-        registrationManager.getDoiService().update(doiToReplace, resourceVersionUri);
-        // then update its metadata
-        registrationManager.getDoiService().update(doiToReplace, assignedDoiMetadata);
-
-      } catch (InvalidMetadataException e) {
-        String errorMsg = "Failed to update " + doiToReplace.toString() + " metadata: " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      } catch (DoiException e) {
-        String errorMsg = "Failed to update " + doiToReplace.toString() + ": " + e.getMessage();
-        log.error(errorMsg);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      } catch (IllegalArgumentException e) {
-        String errorMsg = "Failed to update " + doiToReplace.toString() + ": " + e.getMessage();
-        log.error(errorMsg, e);
-        throw new PublicationException(PublicationException.TYPE.DOI, errorMsg, e);
-      }
-    } else {
-      throw new InvalidConfigException(TYPE.INVALID_DOI_REGISTRATION, "Resource not in required state to replace DOI!");
-    }
-  }
-
-  /**
-   * After ensuring the version being rolled back is equal to the last version of the resource attempted to be
-   * published, the method returns the last successfully published version, which is the version to restore.
-   *
-   * @param resource   resource
-   * @param toRollBack version to rollback
-   *
-   * @return the version to restore, or null if version history is invalid
-   */
-  private BigDecimal getVersionToRestore(@NotNull Resource resource, @NotNull BigDecimal toRollBack) {
-    BigDecimal lastVersion = resource.getLastVersionHistoryVersion();
-    BigDecimal penultimateVersion = resource.getLastPublishedVersionsVersion();
-
-    // return penultimate version if all checks pass
-    if (penultimateVersion != null && penultimateVersion.compareTo(Constants.INITIAL_RESOURCE_VERSION) >= 0
-        && lastVersion != null && lastVersion.compareTo(toRollBack) == 0
-        && penultimateVersion.compareTo(lastVersion) != 0) {
-      return penultimateVersion;
-    }
-    return null;
-  }
-
-  public void restoreVersion(Resource resource, BigDecimal rollingBack, BaseAction action) {
+  public void restoreVersion(Resource resource, int version, BaseAction action) {
     // prevent null action from being handled
     if (action == null) {
       action = new BaseAction(textProvider, cfg, registrationManager);
     }
+    String shortname = resource.getShortname();
+    String sVersion = String.valueOf(version);
+    log.info("Restoring version #" + sVersion + " of resource " + shortname);
 
-    // determine version to restore (looking at version history)
-    BigDecimal toRestore = getVersionToRestore(resource, rollingBack);
-
-    if (toRestore != null) {
-      String shortname = resource.getShortname();
-      log.info(
-        "Rolling back version #" + rollingBack.toPlainString() + ". Restoring version #" + toRestore.toPlainString()
-        + " of resource " + shortname);
-
+    if (version >= 0) {
+      int versionToRollback = version + 1;
       try {
-        // delete eml-1.1.xml if it exists (eml.xml must remain)
-        File versionedEMLFile = dataDir.resourceEmlFile(shortname, rollingBack);
+        // delete eml-1.xml if it exists (eml.xml must remain)
+        File versionedEMLFile = dataDir.resourceEmlFile(shortname, versionToRollback);
         if (versionedEMLFile.exists()) {
           FileUtils.forceDelete(versionedEMLFile);
         }
-        // delete shortname-1.1.rtf if it exists
-        File versionedRTFFile = dataDir.resourceRtfFile(shortname, rollingBack);
+        // delete shortname-1.rtf if it exists
+        File versionedRTFFile = dataDir.resourceRtfFile(shortname, versionToRollback);
         if (versionedRTFFile.exists()) {
           FileUtils.forceDelete(versionedRTFFile);
         }
-        // delete dwca-1.1.zip if it exists
-        File versionedDwcaFile = dataDir.resourceDwcaFile(shortname, rollingBack);
+        // delete dwca-1.zip if it exists
+        File versionedDwcaFile = dataDir.resourceDwcaFile(shortname, versionToRollback);
         if (versionedDwcaFile.exists()) {
           FileUtils.forceDelete(versionedDwcaFile);
         }
-
-        // remove VersionHistory of version being rolled back
-        resource.removeVersionHistory(rollingBack);
-
-        // reset recordsPublished count from restored VersionHistory
-        VersionHistory restoredVersionVersionHistory = resource.findVersionHistory(toRestore);
-        if (restoredVersionVersionHistory != null) {
-          resource.setRecordsPublished(restoredVersionVersionHistory.getRecordsPublished());
+        // dwca.zip should be replaced with dwca-version.zip - if it exists
+        File versionedDwcaFileToRestore = dataDir.resourceDwcaFile(shortname, version);
+        if (versionedDwcaFileToRestore.exists()) {
+          // proceed with overwriting/replacing dwca.zip with dwca-version.zip
+          File dwca = dataDir.resourceDwcaFile(resource.getShortname(), null);
+          FileUtils.copyFile(versionedDwcaFileToRestore, dwca);
+        }
+        // delete .recordspublished-1 if it exists
+        File versionedCountFile = dataDir.resourceCountFile(shortname, versionToRollback);
+        if (versionedCountFile != null && versionedCountFile.exists()) {
+          FileUtils.forceDelete(versionedCountFile);
         }
 
-        // update version
-        resource.setEmlVersion(toRestore);
-
-        // update replaced version with next last version
-        if (resource.getVersionHistory().size() > 1) {
-          BigDecimal replacedVersion = new BigDecimal(resource.getVersionHistory().get(1).getVersion());
-          resource.setReplacedEmlVersion(replacedVersion);
-        }
-
-        // persist resource.xml changes
+        // update resource.xml
+        resource.setEmlVersion(version);
         save(resource);
 
-        // restore EML pubDate to last published date (provided last published date exists)
-        if (resource.getLastPublished() != null) {
-          resource.getEml().setPubDate(resource.getLastPublished());
-        }
-
-        // persist EML changes
+        // update eml.xml and persist changes
+        resource.getEml().setPubDate(resource.getLastPublished());
         saveEml(resource);
 
       } catch (IOException e) {
-        String msg = action
-          .getText("restore.resource.failed", new String[] {toRestore.toPlainString(), shortname, e.getMessage()});
+        String msg = action.getText("restore.resource.failed", new String[] {sVersion, shortname, e.getMessage()});
         log.error(msg, e);
         action.addActionError(msg);
       }
       // alert user version rollback was successful
-      String msg = action.getText("restore.resource.success", new String[] {toRestore.toPlainString(), shortname});
+      String msg = action.getText("restore.resource.success", new String[] {sVersion, shortname});
       log.info(msg);
       action.addActionMessage(msg);
       // update StatusReport on publishing page
@@ -1664,12 +1213,6 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       if (report != null) {
         report.getMessages().add(new TaskMessage(Level.INFO, msg));
       }
-    } else {
-      // TODO: i18n
-      String msg =
-        "Failed to roll back version #" + rollingBack.toPlainString() + ". Could not find version to restore";
-      log.error(msg);
-      action.addActionError(msg);
     }
   }
 
@@ -1678,9 +1221,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    * If called on a resource that is already registered, the method ensures that it won't be added a second time.
    * To accommodate updates from older versions of the IPT, the identifier is added by calling this method every
    * time the resource gets re-published.
-   *
+   * 
    * @param resource resource
-   *
    * @return resource with Registry UUID for the resource updated
    */
   public Resource updateAlternateIdentifierForRegistry(Resource resource) {
@@ -1729,26 +1271,28 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       boolean exists = false;
       String existingId = null;
       for (String id : ids) {
-        // try to match "resource"
-        if (id.contains(Constants.REQ_PATH_RESOURCE)) {
+        // try to match resource.do?r=
+        if (id.contains(RESOURCE_PUBLIC_LINK_PART)) {
           exists = true;
           existingId = id;
         }
       }
       // if the resource is PUBLIC, or REGISTERED
       if (resource.getStatus().compareTo(PublicationStatus.PRIVATE) != 0) {
-        String url = cfg.getResourceUrl(resource.getShortname());
-        // if identifier does not exist yet - add it!
-        // if it already exists, then replace it just in case the baseURL has changed, for example
-        if (exists) {
-          ids.remove(existingId);
-        }
-        // lastly, be sure to add it
-        ids.add(url);
-        // save all changes to Eml
-        saveEml(resource);
-        if (cfg.debug()) {
-          log.info("IPT URL to resource added to (or updated in) Resource's list of alt ids");
+        URL url = getPublicResourceLink(resource.getShortname());
+        // if the URL is not null, and the identifier does not exist yet - add it!
+        if (url != null) {
+          // if it already exists, then replace it just in case the baseURL has changed, for example
+          if (exists) {
+            ids.remove(existingId);
+          }
+          // lastly, be sure to add it
+          ids.add(url.toString());
+          // save all changes to Eml
+          saveEml(resource);
+          if (cfg.debug()) {
+            log.info("IPT URL to resource added to (or updated in) Resource's list of alt ids");
+          }
         }
       }
       // otherwise if the resource is PRIVATE
@@ -1768,14 +1312,14 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Publishes a new version of the EML file for the given resource.
-   *
+   * Publishes a new version of the EML file for the given resource. After publishing the new version, it copies a
+   * stable version of the EML file for archival purposes.
+   * 
    * @param resource Resource
-   * @param version  version number to publish
-   *
+   * @param version version number to publish
    * @throws PublicationException if resource was already being published, or if publishing failed for any reason
    */
-  private void publishEml(Resource resource, BigDecimal version) throws PublicationException {
+  private void publishEml(Resource resource, int version) throws PublicationException {
     // check if publishing task is already running
     if (isLocked(resource.getShortname())) {
       throw new PublicationException(PublicationException.TYPE.LOCKED,
@@ -1790,18 +1334,12 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     resource.setEmlVersion(version);
     // update eml pubDate (represents date when the resource was last published)
     resource.getEml().setPubDate(new Date());
-    // update resource citation with auto generated citation (if auto-generation has been turned on)
-    if (resource.isCitationAutoGenerated()) {
-      URI homepage = cfg.getResourceVersionUri(resource.getShortname(), version); // potential citation identifier
-      String citation = resource.generateResourceCitation(version, homepage);
-      resource.getEml().getCitation().setCitation(citation);
-    }
 
     // save all changes to Eml
     saveEml(resource);
 
-    // create versioned eml file
-    File trunkFile = dataDir.resourceEmlFile(resource.getShortname());
+    // copy stable version of the eml file
+    File trunkFile = dataDir.resourceEmlFile(resource.getShortname(), null);
     File versionedFile = dataDir.resourceEmlFile(resource.getShortname(), version);
     try {
       FileUtils.copyFile(trunkFile, versionedFile);
@@ -1812,14 +1350,14 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Publishes a new version of the RTF file for the given resource.
-   *
+   * Publishes a new version of the RTF file for the given resource. After publishing the new version, it copies a
+   * stable version of the RTF file for archival purposes.
+   * 
    * @param resource Resource
-   * @param version  version number to publish
-   *
+   * @param version version number to publish
    * @throws PublicationException if resource was already being published, or if publishing failed for any reason
    */
-  private void publishRtf(Resource resource, BigDecimal version) throws PublicationException {
+  private void publishRtf(Resource resource, int version) throws PublicationException {
     // check if publishing task is already running
     if (isLocked(resource.getShortname())) {
       throw new PublicationException(PublicationException.TYPE.LOCKED,
@@ -1827,8 +1365,9 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     }
 
     Document doc = new Document();
-    File rtfFile = dataDir.resourceRtfFile(resource.getShortname(), version);
+    File rtfFile = dataDir.resourceRtfFile(resource.getShortname());
     OutputStream out = null;
+    /*
     try {
       out = new FileOutputStream(rtfFile);
       RtfWriter2.getInstance(doc, out);
@@ -1851,15 +1390,80 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
         }
       }
     }
+    */
+
+    // copy current rtf version.
+    File trunkRtfFile = dataDir.resourceRtfFile(resource.getShortname());
+    File versionedRtfFile = dataDir.resourceRtfFile(resource.getShortname(), version);
+    try {
+      FileUtils.copyFile(trunkRtfFile, versionedRtfFile);
+    } catch (IOException e) {
+      throw new PublicationException(PublicationException.TYPE.RTF,
+        "Can't publish rtf file for resource " + resource.getShortname(), e);
+    }
+  }
+  
+  /**
+   * Publishes a new version of the PDF file for the given resource. After publishing the new version, it copies a
+   * stable version of the PDF file for archival purposes.
+   *
+   * @param resource Resource
+   * @param version  version number to publish
+   *
+   * @throws PublicationException if resource was already being published, or if publishing failed for any reason
+   */
+  private void publishPdf(Resource resource, String certName, String url, String lng) throws PublicationException {
+	  
+	// check if publishing task is already running
+	    if (isLocked(resource.getShortname())) {
+	      throw new PublicationException(PublicationException.TYPE.LOCKED,
+	        "Resource " + resource.getShortname() + " is currently locked by another process");
+	    }
+	    
+	Document doc = new Document();
+	File pdfFile = dataDir.resourcePdfFile(resource.getShortname());
+	OutputStream out = null;
+    try {
+      out = new FileOutputStream(pdfFile);
+      PdfWriter pdfWriter =PdfWriter.getInstance(doc, out);
+      eml2Pdf.writeEmlIntoPdf(doc, resource, pdfWriter, "es", certName, url);
+    } catch (FileNotFoundException e) {
+      throw new PublicationException(PublicationException.TYPE.PDF,
+        "Can't find pdf file to write metadata to: " + pdfFile.getAbsolutePath(), e);
+    } catch (DocumentException e) {
+      throw new PublicationException(PublicationException.TYPE.PDF,
+        "PDF DocumentException while writing to file: " + pdfFile.getAbsolutePath(), e);
+    } catch (Exception e) {
+      throw new PublicationException(PublicationException.TYPE.PDF,
+        "An unexpected error occurred while writing PDF file: " + e.getMessage(), e);
+    } finally {
+      if (out != null) {
+        try {
+          out.close();
+        } catch (IOException e) {
+          log.warn("FileOutputStream to PDF file could not be closed");
+        }
+      }
+    }
+
+    
+    // copy current pdf version.
+    File trunkPdfFile = dataDir.resourcePdfFile(resource.getShortname());
+    File versionedPdfFile = dataDir.resourcePdfFile(resource.getShortname(), certName);
+    try {
+      FileUtils.copyFile(trunkPdfFile, versionedPdfFile);
+    } catch (IOException e) {
+      throw new PublicationException(PublicationException.TYPE.RTF,
+        "Can't publish pdf file for resource " + resource.getShortname(), e);
+    }
   }
 
   /**
    * Try to read metadata file for a DwC-Archive.
-   *
+   * 
    * @param shortname resource shortname
-   * @param archive   archive
-   * @param alog      ActionLogger
-   *
+   * @param archive archive
+   * @param alog ActionLogger
    * @return Eml instance or null if none could be created because the metadata file did not exist or was invalid
    */
   @Nullable
@@ -2001,10 +1605,9 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    * For a candidate UUID, find out:
    * -how many public resources have a matching alternate identifier UUID
    * -how many registered resources have the same UUID
-   *
+   * 
    * @param candidate UUID
    * @param shortname shortname of resource to exclude from matching
-   *
    * @return list of names of resources that have matched candidate UUID
    */
   @VisibleForTesting
@@ -2038,9 +1641,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   /**
    * Collect a set of UUIDs from the resource's list of alternate identifiers that could qualify as GBIF Registry
    * Dataset UUIDs.
-   *
+   * 
    * @param resource resource
-   *
    * @return set of UUIDs that could qualify as GBIF Registry Dataset UUIDs
    */
   private Set<UUID> collectCandidateResourceUUIDsFromAlternateIds(Resource resource) {
@@ -2064,48 +1666,33 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   }
 
   /**
-   * Construct or update the VersionHistory for version v of resource, and make sure that it is added to the resource's
-   * VersionHistory List.
-   *
-   * @param resource resource published
-   * @param version  version of resource published
-   * @param published true if this version has been published successfully, false otherwise
-   * @param action   action
+   * Store the number of records published for version v of resource to a hidden file called .recordspublished-v needed
+   * to display the record number on the resource homepage for that particular version.
+   * 
+   * @param resource resource
    */
-  protected synchronized void addOrUpdateVersionHistory(Resource resource, BigDecimal version, boolean published,
-    BaseAction action) {
-    log.info("Adding or updating version: " + version.toPlainString());
-
-    VersionHistory versionHistory;
-    // Construct new VersionHistory, or update existing one if it exists
-    VersionHistory existingVersionHistory = resource.findVersionHistory(version);
-    if (existingVersionHistory == null) {
-      versionHistory = new VersionHistory(version, resource.getStatus());
-      resource.addVersionHistory(versionHistory);
-      log.info("Adding VersionHistory for version " + version.toPlainString());
-    } else {
-      versionHistory = existingVersionHistory;
-      log.info("Updating VersionHistory for version " + version.toPlainString());
-    }
-
-    // DOI
-    versionHistory.setDoi(resource.getDoi());
-    // DOI status
-    versionHistory.setStatus(resource.getIdentifierStatus());
-    // change summary
-    versionHistory.setChangeSummary(resource.getChangeSummary());
-    // core records published
-    versionHistory.setRecordsPublished(resource.getRecordsPublished());
-    // record published by extension
-    versionHistory.setRecordsByExtension(resource.getRecordsByExtension());
-    // modifiedBy
-    User modifiedBy = action.getCurrentUser();
-    if (modifiedBy != null) {
-      versionHistory.setModifiedBy(modifiedBy);
-    }
-    // released - only set when version was published successfully
-    if (published) {
-      versionHistory.setReleased(new Date());
+  @VisibleForTesting
+  protected synchronized void saveVersionCount(Resource resource) {
+    Writer writer = null;
+    try {
+      File file = dataDir.resourceCountFile(resource.getShortname(), resource.getEmlVersion());
+      if (file != null) {
+        writer = org.gbif.utils.file.FileUtils.startNewUtf8File(file);
+        writer.write(String.valueOf(resource.getRecordsPublished()));
+      } else {
+        log.error("Count file for resource " + resource.getShortname() + " and version " + resource.getEmlVersion()
+          + " non existing");
+      }
+    } catch (IOException e) {
+      log.error("Problem writing to count file", e);
+    } finally {
+      if (writer != null) {
+        try {
+          writer.close();
+        } catch (IOException e) {
+          log.error("Problem closing count file");
+        }
+      }
     }
   }
 
@@ -2140,7 +1727,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     // set modified date
     resource.setModified(new Date());
     // save into data dir
-    File emlFile = dataDir.resourceEmlFile(resource.getShortname());
+    File emlFile = dataDir.resourceEmlFile(resource.getShortname(), null);
     // Locale.US it's used because uses '.' as the decimal separator
     EmlUtils.writeWithLocale(emlFile, resource, Locale.US);
     log.debug("Updated EML file for " + resource);
@@ -2158,17 +1745,17 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    * This method also updates the EML list of KeywordSet with the dataset type and subtype.
    * </br>
    * This method must be called before persisting the EML file to ensure that the EML file and resource are in sync.
-   *
+   * 
    * @param resource Resource
    */
   private void syncEmlWithResource(Resource resource) {
     // set EML version
     resource.getEml().setEmlVersion(resource.getEmlVersion());
-    // we need some GUID: use the registry key if resource is registered, otherwise use the resource URL
+    // we need some GUID. If we have use the registry key, if not use the resource URL
     if (resource.getKey() != null) {
       resource.getEml().setGuid(resource.getKey().toString());
     } else {
-      resource.getEml().setGuid(cfg.getResourceGuid(resource.getShortname()));
+      resource.getEml().setGuid(getResourceLink(resource.getShortname()).toString());
     }
     // add/update KeywordSet for dataset type and subtype
     updateKeywordsWithDatasetTypeAndSubtype(resource);
@@ -2192,13 +1779,19 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
 
         // perform update
         registryManager.updateResource(resource, iptKey);
+
+        // log
+        String msg = action.getText("manage.overview.resource.update.registration", new String[] {resource.getTitle()});
+        action.addActionMessage(msg);
+        log.debug(msg);
       } catch (RegistryException e) {
         // log as specific error message as possible about why the Registry error occurred
         String msg = RegistryException.logRegistryException(e.getType(), action);
         action.addActionError(msg);
         log.error(msg);
-        // add error message that explains the root cause of the Registry error to user
-        msg = action.getText("admin.config.updateMetadata.resource.fail.registry", new String[]{e.getMessage()});
+
+        // add error message that explains the consequence of the Registry error to user
+        msg = action.getText("admin.config.updateMetadata.resource.fail.registry", new String[] {cfg.getRegistryUrl()});
         action.addActionError(msg);
         log.error(msg);
         throw new PublicationException(PublicationException.TYPE.REGISTRY, msg, e);
@@ -2219,7 +1812,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       // update visibility to public
       resource.setStatus(PublicationStatus.PRIVATE);
 
-      // Changing the visibility means some public alternateIds need to be removed, e.g. IPT URL
+      // Changing the visibility, means some public things now need to be removed, e.g. IPT URL alt. id for resource!
+      // This means the EML needs to be updated and saved
       updateAlternateIdentifierForIPTURLToResource(resource);
 
       // save all changes to resource
@@ -2235,7 +1829,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
       // update visibility to public
       resource.setStatus(PublicationStatus.PUBLIC);
 
-      // Changing the visibility means some public alternateIds need to be added, e.g. IPT URL
+      // Changing the visibility, means some public things now need to be added, e.g. IPT URL alt. id for resource!
+      // This means the EML needs to be updated and saved
       updateAlternateIdentifierForIPTURLToResource(resource);
 
       // save all changes to resource
@@ -2246,9 +1841,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   /**
    * Return a resource's StatusReport's list of TaskMessage. If no report exists for the resource, return an empty
    * list of TaskMessage.
-   *
+   * 
    * @param shortname resource shortname
-   *
    * @return resource's StatusReport's list of TaskMessage or an empty list if no StatusReport exists for resource
    */
   private List<TaskMessage> getTaskMessages(String shortname) {
@@ -2260,9 +1854,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
    * Updates the date the resource is scheduled to be published next. The resource must have been configured with
    * a maintenance update frequency that is suitable for auto-publishing (annually, biannually, monthly, weekly,
    * daily), and have auto-publishing mode turned on for this update to take place.
-   *
+   * 
    * @param resource resource
-   *
    * @throws PublicationException if the next published date cannot be set for any reason
    */
   private void updateNextPublishedDate(Resource resource) throws PublicationException {
@@ -2322,9 +1915,8 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
 
   /**
    * Try to add/update/remove KeywordSet for dataset type and subtype.
-   *
+   * 
    * @param resource resource
-   *
    * @return resource whose Eml list of KeywordSet has been updated depending on presence of dataset type or subtype
    */
   protected Resource updateKeywordsWithDatasetTypeAndSubtype(Resource resource) {
@@ -2365,7 +1957,7 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
     return executor;
   }
 
-  public Map<String, Future<Map<String, Integer>>> getProcessFutures() {
+  public Map<String, Future<Integer>> getProcessFutures() {
     return processFutures;
   }
 
@@ -2388,22 +1980,5 @@ public class ResourceManagerImpl extends BaseManager implements ResourceManager,
   @VisibleForTesting
   public GenerateDwcaFactory getDwcaFactory() {
     return dwcaFactory;
-  }
-
-  /**
-   * Remove an archive version from the file system (because it has been replaced by a new published version for
-   * example).
-   *
-   * @param version of archive to remove
-   */
-  @VisibleForTesting
-  public void removeArchiveVersion(String shortname, BigDecimal version) {
-    File dwcaFile = dataDir.resourceDwcaFile(shortname, version);
-    if (dwcaFile != null && dwcaFile.exists()) {
-      boolean deleted = FileUtils.deleteQuietly(dwcaFile);
-      if (deleted) {
-        log.debug(dwcaFile.getAbsolutePath() + " has been successfully deleted.");
-      }
-    }
   }
 }

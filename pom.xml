@@ -5,16 +5,17 @@
   <parent>
     <groupId>org.gbif</groupId>
     <artifactId>motherpom</artifactId>
-    <version>37</version>
+    <version>10</version>
   </parent>
 
+  <groupId>org.gbif</groupId>
   <artifactId>ipt</artifactId>
-  <version>2.3.5-SNAPSHOT</version>
+  <version>2.1.1</version>
   <packaging>war</packaging>
 
   <name>IPT</name>
   <description>The GBIF Integrated Publishing Toolkit</description>
-  <url>https://github.com/gbif/${project.artifactId}</url>
+  <url>http://sites.gbif.org/providertoolkit/ipt</url>
 
   <!--
    Default settings used mainly for development.
@@ -39,51 +40,47 @@
 
     <jdkLevel>1.6</jdkLevel>
 
-    <apache-poi.version>3.15</apache-poi.version>
+    <apache-poi.version>3.10-FINAL</apache-poi.version>
     <commons-digester.version>2.1</commons-digester.version>
-    <commons-lang3.version>3.5</commons-lang3.version>
-    <commons-io.version>2.5</commons-io.version>
-    <commons-validator.version>1.5.1</commons-validator.version>
+    <commons-lang3.version>3.3.1</commons-lang3.version>
+    <commons-io.version>2.4</commons-io.version>
+    <commons-validator.version>1.4.0</commons-validator.version>
     <validation-api.version>1.1.0.Final</validation-api.version>
-    <dwca-io.version>1.27</dwca-io.version>
-    <gbif-api.version>0.47</gbif-api.version>
-    <gbif-parsers.version>0.29</gbif-parsers.version>
-    <gbif-registry.version>2.59</gbif-registry.version>
-    <metrics-ws-client.version>0.26</metrics-ws-client.version>
-    <gbif-common-ws.version>0.37</gbif-common-ws.version>
-    <gbif-metadata-profile.version>1.1.1</gbif-metadata-profile.version>
-    <gbif-common.version>0.28</gbif-common.version>
-    <gbif-doi.version>1.5</gbif-doi.version>
-    <dwc-api.version>1.16</dwc-api.version>
-    <checklistbank-ws-client.version>2.45</checklistbank-ws-client.version>
-    <guava.version>18.0</guava.version>
-    <freemarker.version>2.3.25-incubating</freemarker.version>
-    <gson.version>2.7</gson.version>
+    <dwca-reader.version>1.16</dwca-reader.version>
+    <gbif-api.version>0.12</gbif-api.version>
+    <gbif-parsers.version>0.7</gbif-parsers.version>
+    <gbif-registry.version>2.13</gbif-registry.version>
+    <metrics-ws-client.version>0.13</metrics-ws-client.version>
+    <gbif-common-ws.version>0.13</gbif-common-ws.version>
+    <gbif-metadata-profile.version>1.0.2.3</gbif-metadata-profile.version>
+    <gbif-common.version>0.16</gbif-common.version>
+    <dwc-api.version>1.5</dwc-api.version>
+    <guava.version>14.0.1</guava.version>
+    <freemarker.version>2.3.20</freemarker.version>
+    <gson.version>2.2.4</gson.version>
     <guice.version>3.0</guice.version>
-    <httpclient.version>4.3.6</httpclient.version>
-    <httpcore.version>4.3.3</httpcore.version>
-    <itext.version>2.1.7</itext.version>
+    <httpclient.version>4.2.3</httpclient.version>
+    <httpcore.version>4.2.3</httpcore.version>
+    <itext.version>4.2.1</itext.version>
+    <itext-rtf.version>2.1.7</itext-rtf.version>
     <javassist.version>3.12.1.GA</javassist.version>
     <jetty-maven-plugin.version>7.6.12.v20130726</jetty-maven-plugin.version>
     <jsp-api.version>2.0</jsp-api.version>
     <jtds.version>1.3.1</jtds.version>
-    <junit.version>4.12</junit.version>
+    <junit.version>4.11</junit.version>
     <log4j.version>1.2.17</log4j.version>
-    <mockito-all.version>1.10.19</mockito-all.version>
-    <!-- warning!! Connector/J 6.0 does not work with Java6, read http://dev.mysql.com/doc/connector-j/6.0/en/connector-j-versions.html -->
-    <mysql-connector-java.version>5.1.40</mysql-connector-java.version>
+    <mockito-all.version>1.9.5</mockito-all.version>
+    <mysql-connector-java.version>5.1.30</mysql-connector-java.version>
     <ojdbc.version>14</ojdbc.version>
-    <!-- warning!! 9.4.1211.jre7 does not work with Java6, read https://jdbc.postgresql.org/download.html -->
-    <postgresql.version>9.4.1211.jre6</postgresql.version>
+    <!-- warning!! latest postgresql-9.3-1101-jdbc41.jar does not work with Java6 -->
+    <postgresql.version>9.3-1100-jdbc4</postgresql.version>
     <javax.mail.version>1.4.7</javax.mail.version>
     <servlet-api.version>2.5</servlet-api.version>
-    <slf4j.version>1.7.21</slf4j.version>
-    <struts2.version>2.3.32</struts2.version>
-    <xstream.version>1.4.8</xstream.version>
-    <jsr305.version>3.0.1</jsr305.version>
-    <httputils.version>0.10</httputils.version>
-    <jackson2.version>2.8.4</jackson2.version>
-    <jersey.version>1.18.3</jersey.version>
+    <slf4j.version>1.7.7</slf4j.version>
+    <struts2.version>2.3.16.2</struts2.version>
+    <xstream.version>1.4.7</xstream.version>
+    <jsr305.version>2.0.3</jsr305.version>
+    <httputils.version>0.5</httputils.version>
   </properties>
 
   <developers>
@@ -112,21 +109,28 @@
   </mailingLists>
 
   <scm>
-    <connection>scm:git:git@github.com:gbif/${project.artifactId}.git</connection>
-    <url>https://github.com/gbif/${project.artifactId}</url>
-    <developerConnection>scm:git:git@github.com:gbif/${project.artifactId}.git</developerConnection>
-    <tag>HEAD</tag>
+    <connection>scm:svn:http://gbif-providertoolkit.googlecode.com/svn/tags/ipt-2.1.1</connection>
+    <developerConnection>scm:svn:https://gbif-providertoolkit.googlecode.com/svn/tags/ipt-2.1.1</developerConnection>
+    <url>http://code.google.com/p/gbif-providertoolkit/source/browse#svn/tags/ipt-2.1.1</url>
   </scm>
 
   <issueManagement>
-    <system>GitHub</system>
-    <url>https://github.com/gbif/ipt/issues</url>
+    <system>Google Code</system>
+    <url>http://code.google.com/p/gbif-providertoolkit/issues/list</url>
   </issueManagement>
 
   <ciManagement>
-    <url>http://builds.gbif.org/job/ipt/</url>
+    <url>http://hudson.gbif.org/job/gbif-ipt/</url>
     <system>jenkins</system>
   </ciManagement>
+
+  <distributionManagement>
+    <site>
+      <id>gbif-site</id>
+      <name>Site for the IPT project</name>
+      <url>scp://tools.gbif.org:/var/www/html/sites/providertoolkit/ipt</url>
+    </site>
+  </distributionManagement>
 
   <repositories>
     <repository>
@@ -136,6 +140,11 @@
     <repository>
       <id>gbif-thirdparty</id>
       <url>http://repository.gbif.org/content/repositories/thirdparty</url>
+    </repository>
+    <!-- TODO: This reference needs to be removed as the repository is deprecated -->
+    <repository>
+      <id>gbif-old</id>
+      <url>http://tools.gbif.org/maven/repository</url>
     </repository>
   </repositories>
 
@@ -190,7 +199,8 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>buildnumber-maven-plugin</artifactId>
-        <version>1.2</version>
+        <!-- Warning: do not upgrade this to 1.2 because it will break maven releases -->
+        <version>1.0-beta-4</version>
         <executions>
           <execution>
             <phase>validate</phase>
@@ -200,9 +210,8 @@
           </execution>
         </executions>
         <configuration>
-          <doCheck>false</doCheck>
-          <doUpdate>false</doUpdate>
-	        <shortRevisionLength>7</shortRevisionLength>
+          <doCheck>${devModeNegated}</doCheck>
+          <doUpdate>${devModeNegated}</doUpdate>
         </configuration>
       </plugin>
 
@@ -222,11 +231,6 @@
           </additionalConfig>
         </configuration>
       </plugin>
-      <!-- commented out only to perform release: runs integration tests (*IT) during verify -->
-      <!--<plugin>-->
-        <!--<groupId>org.apache.maven.plugins</groupId>-->
-        <!--<artifactId>maven-failsafe-plugin</artifactId>-->
-      <!--</plugin>-->
     </plugins>
 
     <resources>
@@ -261,12 +265,10 @@
         </excludes>
         <filtering>false</filtering>
       </testResource>
-      <!-- filtering needed for example to populate .yaml file properties from maven variables -->
       <testResource>
         <directory>src/test/resources</directory>
         <includes>
           <include>*.properties</include>
-          <include>*.yaml</include>
         </includes>
         <filtering>true</filtering>
       </testResource>
@@ -277,8 +279,8 @@
     <!-- GBIF libs -->
     <dependency>
       <groupId>org.gbif</groupId>
-      <artifactId>dwca-io</artifactId>
-      <version>${dwca-io.version}</version>
+      <artifactId>dwca-reader</artifactId>
+      <version>${dwca-reader.version}</version>
     </dependency>
     <dependency>
       <groupId>org.gbif</groupId>
@@ -322,21 +324,10 @@
       <version>${metrics-ws-client.version}</version>
       <scope>test</scope>
     </dependency>
-    <!-- XSS filtering -->
     <dependency>
       <groupId>org.gbif</groupId>
       <artifactId>gbif-common-ws</artifactId>
       <version>${gbif-common-ws.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.gbif</groupId>
-      <artifactId>gbif-doi</artifactId>
-      <version>${gbif-doi.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.gbif.checklistbank</groupId>
-      <artifactId>checklistbank-ws-client</artifactId>
-      <version>${checklistbank-ws-client.version}</version>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -347,12 +338,7 @@
       <scope>runtime</scope>
     </dependency>
 
-    <!--
-      Struts2:
-      The 2.3.x series of the Apache Struts framework has a minimum
-      requirement of the following specification versions: Servlet API 2.4,
-      JSP API 2.0, and Java 6.
-    -->
+    <!-- Struts2 -->
     <dependency>
       <groupId>org.apache.struts</groupId>
       <artifactId>struts2-core</artifactId>
@@ -364,12 +350,6 @@
           <artifactId>spring-test</artifactId>
         </exclusion>
       </exclusions>
-    </dependency>
-    <!-- serializes actions into JSON, and used for inventory -->
-    <dependency>
-      <groupId>org.apache.struts</groupId>
-      <artifactId>struts2-json-plugin</artifactId>
-      <version>${struts2.version}</version>
     </dependency>
     <!-- required by OGNL/struts2 since version 2.2.x -->
     <dependency>
@@ -458,9 +438,9 @@
       <scope>provided</scope>
     </dependency>
 
-    <!--
-      Warning!! Guava is highly fragile so be very sure that all environments are tested thoroughly before changing.
-    -->
+    <!-- Google base libraries, e.g. collections
+      Used for equals & hash method a lot and in EML by Aaron
+      -->
     <dependency>
       <groupId>com.google.guava</groupId>
       <artifactId>guava</artifactId>
@@ -530,7 +510,6 @@
       <artifactId>commons-lang3</artifactId>
       <version>${commons-lang3.version}</version>
     </dependency>
-    <!-- URL validation -->
     <dependency>
       <groupId>commons-validator</groupId>
 	  <artifactId>commons-validator</artifactId>
@@ -561,10 +540,7 @@
       <version>${commons-digester.version}</version>
     </dependency>
 
-    <!--
-      XStream for resource config data persistency (could be replaced by JAXB in the future)
-      Version frozen at 1.4.8 - do not upgrade! See issue #1297
-    -->
+    <!-- XStream for resource config data persistency (could be replaced by JAXB in the future) -->
     <dependency>
       <groupId>com.thoughtworks.xstream</groupId>
       <artifactId>xstream</artifactId>
@@ -578,12 +554,7 @@
       <version>${commons-io.version}</version>
     </dependency>
 
-    <!--
-      RTF generation.
-      Version frozen at 2.1.7 - do not upgrade!
-      RTF writing is no longer supported in itext v5.
-      Warning itext v4 cannot be used either because it has a distribution relocation to v5 in its POM.
-    -->
+    <!-- rtf generation -->
     <dependency>
       <groupId>com.lowagie</groupId>
       <artifactId>itext</artifactId>
@@ -592,19 +563,21 @@
     <dependency>
       <groupId>com.lowagie</groupId>
       <artifactId>itext-rtf</artifactId>
-      <version>${itext.version}</version>
+      <version>${itext-rtf.version}</version>
     </dependency>
-    <!-- UriBuilder -->
+    
+    <!-- pfd generation -->
     <dependency>
-      <groupId>com.sun.jersey</groupId>
-      <artifactId>jersey-core</artifactId>
-      <version>${jersey.version}</version>
+      <groupId>com.itextpdf</groupId>
+      <artifactId>itextpdf</artifactId>
+      <version>5.4.5</version>
     </dependency>
-    <dependency>
-      <groupId>com.sun.jersey</groupId>
-      <artifactId>jersey-client</artifactId>
-      <version>${jersey.version}</version>
-    </dependency>
+	
+	<dependency>
+		<groupId>com.itextpdf.tool</groupId>
+		<artifactId>xmlworker</artifactId>
+		<version>5.5.0</version>
+	</dependency>
 
     <!-- testing -->
     <dependency>
@@ -617,18 +590,6 @@
       <groupId>org.mockito</groupId>
       <artifactId>mockito-all</artifactId>
       <version>${mockito-all.version}</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.fasterxml.jackson.dataformat</groupId>
-      <artifactId>jackson-dataformat-yaml</artifactId>
-      <version>${jackson2.version}</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.fasterxml.jackson.core</groupId>
-      <artifactId>jackson-databind</artifactId>
-      <version>${jackson2.version}</version>
       <scope>test</scope>
     </dependency>
 
@@ -677,7 +638,7 @@
       <properties>
         <devMode>true</devMode>
         <devModeNegated>false</devModeNegated>
-        <staging.datadir>/var/lib/tomcat/ipt-data</staging.datadir>
+        <staging.datadir>/var/lib/tomcat7/ipt-data</staging.datadir>
       </properties>
       <build>
         <plugins>

@@ -7,13 +7,10 @@
  */
 package org.gbif.ipt.model;
 
-import org.gbif.metadata.DateUtils;
-
 import java.io.Serializable;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
-import java.text.ParseException;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -37,11 +34,10 @@ public class Vocabulary implements Comparable, Serializable {
   private String title;
   private String description;
   private String subject;
-  private boolean isLatest;
-  private Date issued;
   private URL link; // to further documentation
   private List<VocabularyConcept> concepts = new LinkedList<VocabularyConcept>();
-  private Date modified = new Date();
+  // the data this local vocabulary copy was last updated
+  private Date lastUpdate = new Date();
 
   public void addConcept(VocabularyConcept concept) {
     if (concepts == null) {
@@ -113,6 +109,10 @@ public class Vocabulary implements Comparable, Serializable {
     return description;
   }
 
+  public Date getLastUpdate() {
+    return lastUpdate;
+  }
+
   public URL getLink() {
     return link;
   }
@@ -123,13 +123,6 @@ public class Vocabulary implements Comparable, Serializable {
 
   public String getTitle() {
     return title;
-  }
-
-  /**
-   * @return date the vocabulary was last updated
-   */
-  public Date getModified() {
-    return modified;
   }
 
   @Override
@@ -143,6 +136,10 @@ public class Vocabulary implements Comparable, Serializable {
 
   public void setDescription(String description) {
     this.description = description;
+  }
+
+  public void setLastUpdate(Date lastUpdate) {
+    this.lastUpdate = lastUpdate;
   }
 
   public void setLink(String link) {
@@ -162,10 +159,6 @@ public class Vocabulary implements Comparable, Serializable {
 
   public void setTitle(String title) {
     this.title = title;
-  }
-
-  public void setModified(Date modified) {
-    this.modified = modified;
   }
 
   /**
@@ -192,38 +185,5 @@ public class Vocabulary implements Comparable, Serializable {
 
   public void setUriResolvable(URI uriResolvable) {
     this.uriResolvable = uriResolvable;
-  }
-
-  /**
-   * @return true if this Extension is the latest version, false otherwise
-   */
-  public boolean isLatest() {
-    return isLatest;
-  }
-
-  public void setLatest(boolean isLatest) {
-    this.isLatest = isLatest;
-  }
-
-  /**
-   * @return the date this Extension was issued/released/published.
-   */
-  public Date getIssued() {
-    return issued;
-  }
-
-  public void setIssued(Date issued) {
-    this.issued = issued;
-  }
-
-  /**
-   * Utility to set the issued date, converting it from a textual format.
-   *
-   * @param dateString To set
-   *
-   * @throws ParseException Should it be an erroneous format
-   */
-  public void setIssuedDateAsString(String dateString) throws ParseException {
-    issued = DateUtils.calendarDate(dateString);
   }
 }

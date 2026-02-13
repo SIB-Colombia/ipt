@@ -2,7 +2,7 @@
 
 <h2><@s.text name='manage.report.title'/></h2>
     
-<span class="small">${now?datetime?string}</span>
+<span class="small">${now?datetime?string("yyyy-MM-dd")}</span>
 
 <#if report??>
 
@@ -14,20 +14,27 @@
     <#else>
         <p class="errorMessage">${report.state}</p>
     </#if>
+    <p><a href="${baseURL}/pdf.do?r=${resource.shortname}&n=<#if numberCert??>${numberCert}<#else>"--"</#if>" onClick="_gaq.push(['_trackEvent', 'PDF', 'Download', '${resource.shortname}']);"><img src="${baseURL}/images/icons/ico_reporte.png" /><@s.text name='portal.resource.download_pdf'/></a></p>
+
     <p><@s.text name='manage.report.continueTo'><@s.param>${resource.shortname}</@s.param></@s.text></p>
-    <p><@s.text name='portal.publication.download.log'/> <a target="_blank" href="${baseURL}/publicationlog.do?r=${resource.shortname}"><@s.text name='portal.publication.log'/></a></p>
+    
+
+    <!--<p><@s.text name='portal.publication.download.log'/> <a href="${baseURL}/publicationlog.do?r=${resource.shortname}"><@s.text name='portal.publication.log'/></a></p>-->
+
   <#else>
       <p><@s.text name="manage.locked"><@s.param>${baseURL}/manage/cancel.do?id=${resource.shortname}</@s.param></@s.text></p>
       <p class="warnMessage">${report.state}</p>
       <p><a href="cancel.do?r=${resource.shortname}"><@s.text name="button.cancel"/></a> <@s.text name="manage.overview.publishing"/>.</p>
   </#if>
 
+  <!--
   <strong><@s.text name='manage.report.logMessage'/></strong>
   <ul class="simple">
     <#list report.messages as msg>
-      <li class="${msg.level}">${msg.message} <span class="small">${msg.date?time?string}</span></li>
+      <li>${msg.message} <span class="small">${msg.date?time?string}</span></li>
     </#list>
   </ul>
+  -->
 
   <#if cfg.debug() && report.hasException()>
     <br/>

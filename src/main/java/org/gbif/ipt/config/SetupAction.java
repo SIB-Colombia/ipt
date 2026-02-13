@@ -3,7 +3,6 @@ package org.gbif.ipt.config;
 import org.gbif.ipt.action.BaseAction;
 import org.gbif.ipt.config.AppConfig.REGISTRY_TYPE;
 import org.gbif.ipt.model.Extension;
-import org.gbif.ipt.model.Organisation;
 import org.gbif.ipt.model.User;
 import org.gbif.ipt.model.User.Role;
 import org.gbif.ipt.service.AlreadyExistingException;
@@ -13,7 +12,6 @@ import org.gbif.ipt.service.admin.ConfigManager;
 import org.gbif.ipt.service.admin.ExtensionManager;
 import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.admin.UserAccountManager;
-import org.gbif.ipt.service.admin.VocabulariesManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
 import org.gbif.ipt.utils.URLUtils;
 import org.gbif.ipt.validation.UserValidator;
@@ -47,13 +45,11 @@ public class SetupAction extends BaseAction {
   private final UserAccountManager userManager;
   private final DataDir dataDir;
   private final ExtensionManager extensionManager;
-  private final VocabulariesManager vocabulariesManager;
 
   private final UserValidator userValidation = new UserValidator();
 
   // action attributes to be set
   protected String dataDirPath;
-  protected boolean readDisclaimer;
   protected User user = new User();
   private String password2;
   protected String modeSelected;
@@ -71,14 +67,13 @@ public class SetupAction extends BaseAction {
   @Inject
   public SetupAction(SimpleTextProvider textProvider, AppConfig cfg, RegistrationManager regManager,
     ConfigManager configManager, UserAccountManager userManager, DataDir dataDir,
-    ExtensionManager extensionManager, DefaultHttpClient client, VocabulariesManager vocabulariesManager) {
+    ExtensionManager extensionManager, DefaultHttpClient client) {
     super(textProvider, cfg, regManager);
     this.configManager = configManager;
     this.userManager = userManager;
     this.dataDir = dataDir;
     this.extensionManager = extensionManager;
     this.httpUtil = new HttpUtil(client);
-    this.vocabulariesManager = vocabulariesManager;
   }
 
   public List<String> getModes() {
@@ -91,7 +86,7 @@ public class SetupAction extends BaseAction {
 
   /**
    * Tries to guess the current baseURL on the running server from the context
-   *
+   * 
    * @return baseURL as string
    */
   public String findBaseURL() {
@@ -136,7 +131,7 @@ public class SetupAction extends BaseAction {
 
   /**
    * If the config is in debug mode, then production settings are not possible.
-   *
+   * 
    * @return true if production setting is allowed
    */
   public boolean isProductionSettingAllowed() {
@@ -174,13 +169,6 @@ public class SetupAction extends BaseAction {
    */
   public String setup() {
     if (isHttpPost() && dataDirPath != null) {
-
-      // since IPT v2.2, user must check that they have read and understood disclaimer
-      if (!readDisclaimer) {
-        addFieldError("readDisclaimer", getText("admin.config.setup.read.error"));
-        return INPUT;
-      }
-
       File dd = new File(dataDirPath.trim());
       try {
         if (dd.isAbsolute()) {
@@ -211,7 +199,7 @@ public class SetupAction extends BaseAction {
 
   /**
    * Method called when setting up the IPT for the very first time. The admin user, mode, base URL, and proxy are set.
-   *
+   * 
    * @return Struts Action String
    */
   public String setup2() {
@@ -246,7 +234,7 @@ public class SetupAction extends BaseAction {
           user.setRole(Role.Admin);
 
           // do user validation, but don't create user yet
-          gotValidUser = userValidation.validate(this, user);
+          gotValidUser = userValidation.validate(this, user, true);
 
           try {
             burl = new URL(baseURL);
@@ -264,10 +252,6 @@ public class SetupAction extends BaseAction {
             if (URLUtils.isLocalhost(burl)) {
               addFieldError("baseURL", getText("admin.config.baseUrl.invalidBaseURL"));
               return INPUT;
-            } else if (URLUtils.isHostName(burl)) {
-              // warn the base URL is same as machine name so user ensures it is visible on the Internet
-              LOG.info("Machine name used in base URL");
-              addActionWarning(getText("admin.config.baseUrl.sameHostName"));
             }
             cfg.setRegistryType(REGISTRY_TYPE.PRODUCTION);
             LOG.info("Production mode has been selected");
@@ -277,8 +261,7 @@ public class SetupAction extends BaseAction {
           }
         }
 
-        // set baseURL, this has to be before the validation with the proxy
-        // will try to get local CSS file with this base URL and if it fails throws an InvalidConfigException
+        // set baseURL, this have to be before the validation with the proxy
         configManager.setBaseUrl(burl);
 
         // set proxy
@@ -316,8 +299,8 @@ public class SetupAction extends BaseAction {
           addFieldError("baseURL", getText("admin.config.baseUrl.inaccessible") + " " + baseURL);
         } else {
           LOG.error(e);
-          addActionError(
-            getTextWithDynamicArgs("admin.config.setup2.already.registered", cfg.getRegistryType().toString()));
+          addActionError(getTextWithDynamicArgs("admin.config.setup2.already.registered", cfg.getRegistryType()
+            .toString()));
         }
       }
     }
@@ -327,35 +310,15 @@ public class SetupAction extends BaseAction {
   public String setup3() {
     configManager.loadDataDirConfig();
     session.put(Constants.SESSION_USER, userManager.getSetupUser());
+    List<Extension> list = extensionManager.listCore();
 
-    // install or update latest version of all default vocabularies
-    try {
-      vocabulariesManager.installOrUpdateDefaults();
-    } catch (InvalidConfigException e) {
-      String msg = getText("admin.vocabulary.couldnt.install.defaults", new String[] {e.getMessage()});
-      LOG.error(msg, e);
-      addActionWarning(msg, e);
-    }
-
-    List<Extension> extensions = extensionManager.listCore();
-    if (extensions.isEmpty()) {
+    if (list.isEmpty()) {
       try {
         // install core type extensions
         extensionManager.installCoreTypes();
       } catch (InvalidConfigException e) {
-        LOG.error(e);
+        LOG.debug(e);
         addActionWarning(getText("admin.extension.couldnt.install.coreTypes"), e);
-      }
-    }
-
-    // install default organisation "No organisation" used to indicate resource has no publishing organisation
-    if (registrationManager.getIpt() == null || getDefaultOrganisation() == null) {
-      try {
-        registrationManager.addAssociatedOrganisation(createDefaultOrganisation());
-        registrationManager.save();
-      } catch (Exception e) {
-        LOG.error(e);
-        addActionWarning(getText("admin.error.invalidConfiguration", new String[] {e.getMessage()}), e);
       }
     }
     return INPUT;
@@ -369,7 +332,7 @@ public class SetupAction extends BaseAction {
   public void validate() {
     if (setup2) {
       if (ignoreUserValidation == 0 && user != null) {
-        userValidation.validate(this, user);
+        userValidation.validate(this, user, true);
         if (StringUtils.trimToNull(user.getPassword()) != null && !user.getPassword().equals(password2)) {
           addFieldError("password2", getText("validation.password2.wrong"));
         }
@@ -413,39 +376,10 @@ public class SetupAction extends BaseAction {
 
   /**
    * The mode the IPT will run in: test or production.
-   *
+   * 
    * @param modeSelected mode that has been selected to run the IPT in
    */
   public void setModeSelected(String modeSelected) {
     this.modeSelected = modeSelected;
-  }
-
-  /**
-   * @return true if the user has checked that they have read and understood the disclaimer, false otherwise
-   */
-  public boolean isReadDisclaimer() {
-    return readDisclaimer;
-  }
-
-  public void setReadDisclaimer(boolean readDisclaimer) {
-    this.readDisclaimer = readDisclaimer;
-  }
-
-  /**
-   * Construct and return a default organisation. This can be used for example, to populate the IPT with at least
-   * one organisation
-   *
-   * @return default organisation
-   */
-  private Organisation createDefaultOrganisation() {
-    Organisation organisation = new Organisation();
-    String name = getText("eml.publishingOrganisation.none");
-    organisation.setName(name);
-    organisation.setAlias(name);
-    organisation.setCanHost(true);
-    organisation.setDescription("Installed by default, used to indicate resource is not published by any organisation");
-    organisation.setKey(Constants.DEFAULT_ORG_KEY.toString());
-    organisation.setPassword("password");
-    return organisation;
   }
 }

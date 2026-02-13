@@ -8,7 +8,6 @@ import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.manage.ResourceManager;
 import org.gbif.ipt.struts2.SimpleTextProvider;
 
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -62,7 +61,7 @@ public class PublishingMonitor {
       while (running.get()) {
         try {
           // monitor resources that are currently being published or have finished
-          Map<String, Future<Map<String, Integer>>> processFutures = resourceManager.getProcessFutures();
+          Map<String, Future<Integer>> processFutures = resourceManager.getProcessFutures();
           Set<String> shortNames = new HashSet<String>();
           if (!processFutures.isEmpty()) {
             // copy futures into new set, to avoid concurrent modification exception
@@ -80,7 +79,7 @@ public class PublishingMonitor {
             List<Resource> resources = resourceManager.list();
             for (Resource resource : resources) {
               Date next = resource.getNextPublished();
-              BigDecimal nextVersion = new BigDecimal(resource.getNextVersion().toPlainString());
+              int v = resource.getNextVersion();
               if (next != null) {
                 // ensure resource is due to be auto-published
                 if (next.before(now)) {
@@ -89,9 +88,11 @@ public class PublishingMonitor {
                     // ensure resource has not exceeded the maximum number of publication failures
                     if (!resourceManager.hasMaxProcessFailures(resource)) {
                       try {
-                        LOG.debug("Monitor: " + resource.getTitleAndShortname() + " v# " + nextVersion.toPlainString()
-                                  + " due to be auto-published: " + next.toString());
-                        resourceManager.publish(resource, nextVersion, null);
+                        LOG.debug(
+                          "Monitor: " + resource.getTitleAndShortname() + " v# " + v + " due to be auto-published: "
+                            + next
+                              .toString());
+                        resourceManager.publish(resource, v, null);
                       } catch (PublicationException e) {
                         if (PublicationException.TYPE.LOCKED == e.getType()) {
                           LOG.error("Monitor: " + resource.getTitleAndShortname()
@@ -100,19 +101,21 @@ public class PublishingMonitor {
                         } else {
                           // alert user publication failed
                           LOG.error(
-                            "Publishing version #" + nextVersion.toPlainString() + " of resource "
+                            "Publishing version #" + String.valueOf(v) + " of resource "
                               + resource.getTitleAndShortname()
                               + " failed: " + e.getMessage());
                           // restore the previous version since publication was unsuccessful
-                          resourceManager.restoreVersion(resource, nextVersion, null);
+                          resourceManager.restoreVersion(resource, resource.getLastVersion(), null);
                           // keep track of how many failures on auto publication have happened
                           resourceManager.getProcessFailures().put(resource.getShortname(), new Date());
                         }
                       } catch (InvalidConfigException e) {
-                        // with this type of error, the version cannot be rolled back - just alert user it failed
+                        // with this type of error, the version cannot be rolled back - just alert user publication
+// failed
                         LOG.error(
-                          "Publishing version #" + nextVersion.toPlainString() + "of resource " + resource.getShortname()
-                            + "failed:" + e.getMessage(), e);
+                          "Publishing version #" + String.valueOf(v) + "of resource " + resource.getShortname()
+                            + "failed:"
+                            + e.getMessage(), e);
                       }
 
                     } else {

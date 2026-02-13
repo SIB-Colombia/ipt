@@ -17,7 +17,7 @@ import org.gbif.ipt.task.StatusReport;
 
 import java.io.File;
 import java.io.IOException;
-import java.math.BigDecimal;
+import java.net.URL;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -81,12 +81,11 @@ public interface ResourceManager {
    * Deletes a Resource.
    *
    * @param resource Resource
-   * @param remove whether the resource folder should be deleted from the data directory during deletion
    *
    * @throws IOException                 if deletion could not be completed
    * @throws DeletionNotAllowedException if deletion was not allowed to be completed
    */
-  void delete(Resource resource, boolean remove) throws IOException, DeletionNotAllowedException;
+  void delete(Resource resource) throws IOException, DeletionNotAllowedException;
 
   /**
    * Gets a resource by its shortName.
@@ -98,7 +97,70 @@ public interface ResourceManager {
   Resource get(String shortname);
 
   /**
-   * Validate if the EML file exists for a specific resource in the data directory.
+   * Return the size of the generated DwC-A file.
+   *
+   * @param resource Resource
+   *
+   * @return size of DwC-A file
+   */
+  long getDwcaSize(Resource resource);
+
+  /**
+   * Return the size of the generated EML file.
+   *
+   * @param resource Resource
+   *
+   * @return size of EML file
+   */
+  long getEmlSize(Resource resource);
+
+  /**
+   * Construct a resource link (identifier) using its shortname and return it.
+   *
+   * @param shortname Resource shortname
+   *
+   * @return Link (identifier) to resource, or null if none could be constructed
+   */
+  URL getResourceLink(String shortname);
+
+  /**
+   * Construct a public resource link using its shortname and return it.
+   *
+   * @param shortname Resource shortname
+   *
+   * @return Public URL to resource, or null if none could be constructed
+   */
+  URL getPublicResourceLink(String shortname);
+
+  /**
+   * Returns the size of the generated RTF file.
+   *
+   * @param resource Resource
+   *
+   * @return size of RTF file
+   */
+  long getRtfSize(Resource resource);
+  
+  /**
+   * Returns the size of the generated PDF file.
+   *
+   * @param resource Resource
+   *
+   * @return size of PDF file
+   */
+  long getPdfSize(Resource resource);
+  
+  /**
+   * Validate if the PDF existence for a specific resource in the data directory.
+   *
+   * @param shortName Resource shortname
+   *
+   * @return true if PDF File exists, and false otherwise.
+   */
+  boolean isPdfExisting(String shortName);
+
+  /**
+   * Validate if the EML file exist for a specific resource in the data directory.
    *
    * @param shortName Resource shortname
    *
@@ -124,6 +186,15 @@ public interface ResourceManager {
    * @see org.gbif.ipt.service.manage.ResourceManager#isLocked(String, org.gbif.ipt.action.BaseAction)
    */
   boolean isLocked(String shortname);
+
+  /**
+   * Validate if the RTF existence for a specific resource in the data directory.
+   *
+   * @param shortName Resource shortname
+   *
+   * @return true if RTF File exists, and false otherwise.
+   */
+  boolean isRtfExisting(String shortName);
 
   /**
    * Returns the latest resources ,ordered by last modified date.
@@ -152,17 +223,6 @@ public interface ResourceManager {
   List<Resource> list(PublicationStatus status);
 
   /**
-   * List all resources in the IPT whose last published version was public (at the time of publication). This
-   * is used to populate the list of resources publicly shown on the IPT home page.
-   * </br>
-   * If a resource is registered with GBIF, it is assumed the resource is public and therefore is included in the list.
-   * Please note only resource published using IPT v2.2 or later store a VersionHistory.
-   *
-   * @return list of resources, or an empty list if none were found
-   */
-  List<Resource> listPublishedPublicVersions();
-
-  /**
    * list all resource that can be managed by a given user.
    *
    * @param user User
@@ -172,15 +232,13 @@ public interface ResourceManager {
   List<Resource> list(User user);
 
   /**
-   * Load all configured resources from the data directory into memory.
+   * Load all configured resources from the datadir into memory.
    * We do not keep the EML or mapping configuration in memory for all resources, but we
    * maintain a map of the basic metadata and authorisation information in this manager.
    *
-   * @param resourcesDir resources directory (inside data directory)
-   * @param creator User that created resource (only used to populate creator when missing)
-   * @return number of configured resources loaded into memory
+   * @return number of configured resource loaded into memory
    */
-  int load(File resourcesDir, @Nullable User creator);
+  int load();
 
   /**
    * Publishes a new version of a resource including generating a darwin core archive and issuing a new EML version.
@@ -194,7 +252,11 @@ public interface ResourceManager {
    * @throws PublicationException if resource was already registered
    * @throws InvalidConfigException if resource or metadata could not be saved
    */
-  boolean publish(Resource resource, BigDecimal version, @Nullable BaseAction action) throws PublicationException;
+  
+  
+  boolean publish(Resource resource, int version, String nameCert, String lng, @Nullable BaseAction action) throws PublicationException;
+  
+  boolean publish(Resource resource, int version, @Nullable BaseAction action) throws PublicationException;
 
   /**
    * Registers the resource with the GBIF Registry. Instead of registering a new resource, the resource can instead
@@ -229,7 +291,6 @@ public interface ResourceManager {
    *
    * @return status report of current task either running or on queue for the requested resource or null if none exists
    */
-  @Nullable
   StatusReport status(String shortname);
 
   /**
@@ -264,19 +325,22 @@ public interface ResourceManager {
   void visibilityToPublic(Resource resource, BaseAction action) throws InvalidConfigException;
 
   /**
-   * This method rolls back a pending version (a version being published that can't finish successfully). This method
-   * must be called when publication fails, for whatever reason.
+   * This method:
+   * 1) replaces the current (published) DwC-A with the previous version
+   * 2) replaces the current (published) RTF file with the previous version
+   * 3) replaces the current (published) eml.xml file with the previous version. The interim eml.xml is unchanged.
+   * 4) removes the archived version.
+   * This method must be called when publication fails, for whatever reason. A new published version can only be
+   * created, when all stages of publication were successful (metadata, and DwC-A).
    * </br>
-   * This method deletes the pending version's DwC-A, RTF, and EML files.
-   * </br>
-   * This method then restores the resource (version) back to the last successfully published version. This includes
-   * updating the resource's version history, last publication date, version, etc.
+   * The resource's version and last publication date must be updated, and persisted to the eml.xml and resource.xml
+   * file. Don't replace the existing interim eml.xml file, only update it.
    *
    * @param resource resource
-   * @param rollingBack version to rollback
+   * @param version  version to restore
    * @param action   action
    */
-  void restoreVersion(Resource resource, BigDecimal rollingBack, @Nullable BaseAction action);
+  void restoreVersion(Resource resource, int version, @Nullable BaseAction action);
 
   /**
    * Turn resource publicationMode to OFF.
@@ -299,7 +363,7 @@ public interface ResourceManager {
    */
   Resource updateAlternateIdentifierForIPTURLToResource(Resource resource);
 
-  /*
+  /**
    * Return the ThreadPoolExecutor.
    *
    * @return the ThreadPoolExecutor
@@ -311,7 +375,7 @@ public interface ResourceManager {
    *
    * @return the Futures map
    */
-  Map<String, Future<Map<String, Integer>>> getProcessFutures();
+  Map<String, Future<Integer>> getProcessFutures();
 
   /**
    * Return the failures map, representing all publishing jobs that have failed.

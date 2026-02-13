@@ -16,7 +16,7 @@
 package org.gbif.ipt.model.voc;
 
 /**
- * The different types of services (endpoints) handled by the legacy registry web services.
+ * TODO: Documentation.
  */
 public enum ServiceType {
   EML("EML", "http://knb.ecoinformatics.org/software/eml/eml-2.0.1/index.html"),

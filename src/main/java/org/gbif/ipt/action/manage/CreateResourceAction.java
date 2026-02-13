@@ -1,16 +1,12 @@
 package org.gbif.ipt.action.manage;
 
-import com.google.common.annotations.VisibleForTesting;
-
 import org.gbif.ipt.action.POSTAction;
 import org.gbif.ipt.config.AppConfig;
 import org.gbif.ipt.config.Constants;
 import org.gbif.ipt.config.DataDir;
-import org.gbif.ipt.model.Organisation;
-import org.gbif.ipt.model.Resource;
 import org.gbif.ipt.service.AlreadyExistingException;
-import org.gbif.ipt.service.DeletionNotAllowedException;
 import org.gbif.ipt.service.ImportException;
+import org.gbif.ipt.service.FileNoExistingException;
 import org.gbif.ipt.service.InvalidFilenameException;
 import org.gbif.ipt.service.admin.RegistrationManager;
 import org.gbif.ipt.service.admin.VocabulariesManager;
@@ -25,13 +21,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.Date;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 
-import com.google.common.base.Preconditions;
 import com.google.inject.Inject;
 import org.apache.commons.io.IOUtils;
 import org.apache.log4j.Logger;
@@ -49,7 +42,6 @@ public class CreateResourceAction extends POSTAction {
   private String shortname;
   private String resourceType;
   private Map<String, String> types;
-  private List<Organisation> organisations;
   private final VocabulariesManager vocabManager;
   private final ResourceValidator validator = new ResourceValidator();
 
@@ -67,27 +59,11 @@ public class CreateResourceAction extends POSTAction {
   }
 
   @Override
-  public void prepare() {
-    super.prepare();
-    // load organisations able to host
-    organisations = registrationManager.list();
-  }
-
-  @Override
   public String save() throws IOException {
-    // validation already checked that shortname was not null and valid
-    if (resourceManager.get(shortname) != null) {
-      addFieldError("resource.shortname", getText("validation.resource.shortname.exists", new String[] {shortname}));
-      return INPUT;
-    }
-
-    Date start = new Date();
-    // 10 seconds subtracted to accommodate differences in file system date resolution (e.g. Mac HFS has 1s resolution)
-    long startTimeInMs = start.getTime() - 10000;
     try {
       File tmpFile = uploadToTmp();
       if (tmpFile == null) {
-        resourceManager.create(shortname, resourceType, getCurrentUser());
+    	  throw new FileNoExistingException();
       } else {
         resourceManager.create(shortname, resourceType, tmpFile, getCurrentUser(), this);
       }
@@ -97,40 +73,15 @@ public class CreateResourceAction extends POSTAction {
     } catch (ImportException e) {
       LOG.error("Error importing the dwc archive: " + e.getMessage(), e);
       addActionError(getText("validation.resource.import.exception"));
-      // remove resource and its resource folder from data directory
-      cleanupResourceFolder(shortname, startTimeInMs);
       return INPUT;
     } catch (InvalidFilenameException e) {
       addActionError(getText("manage.source.invalidFileName"));
       return INPUT;
-    }
+    } catch (FileNoExistingException e) {
+      addFieldError("resource.shortname", getText("validation.resource.missing.file"));		
+      return INPUT;
+	}
     return SUCCESS;
-  }
-
-  /**
-   * Delete resource and recursively delete its resource folder from data directory.
-   * As a safeguard, the resource folder must have been created after the provided start time in milliseconds.
-   *
-   * @param shortname shortname of resource to delete
-   * @param startTimeInMs date when resource creation started in milliseconds
-   */
-  @VisibleForTesting
-  protected void cleanupResourceFolder(String shortname, long startTimeInMs) {
-    Preconditions.checkNotNull(shortname);
-    Preconditions.checkNotNull(startTimeInMs);
-
-    Resource resource = resourceManager.get(shortname);
-    File directory = new File(dataDir.dataFile(DataDir.RESOURCES_DIR), shortname);
-    if (resource != null && directory.exists() && directory.isDirectory() && directory.lastModified() > startTimeInMs) {
-      LOG.info("Deleting resource and its folder from data directory: " + directory);
-      try {
-        resourceManager.delete(resource, true);
-      } catch (IOException e) {
-        LOG.error("Deleting resource failed: " + e.getMessage(), e);
-      } catch (DeletionNotAllowedException e) {
-        LOG.error("Deleting resource not allowed", e);
-      }
-    }
   }
 
   public void setFile(File file) {
@@ -220,20 +171,5 @@ public class CreateResourceAction extends POSTAction {
     types.putAll(vocabManager.getI18nVocab(Constants.VOCAB_URI_DATASET_TYPE, getLocaleLanguage(), false));
     types = MapUtils.getMapWithLowercaseKeys(types);
     return types;
-  }
-
-  /**
-   * @return list of organisations that can host
-   */
-  public List<Organisation> getOrganisations() {
-    return organisations;
-  }
-
-  /**
-   * @return DataDir
-   */
-  @VisibleForTesting
-  public DataDir getDataDir() {
-    return dataDir;
   }
 }

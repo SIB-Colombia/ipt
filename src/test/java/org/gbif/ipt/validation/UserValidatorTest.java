@@ -46,22 +46,24 @@ public class UserValidatorTest {
     user.setPassword("password");
     user.setRole(User.Role.Admin);
     user.setLastLoginToNow();
-    assertTrue(USER_VALIDATOR.validate(BASE_ACTION, user));
+    user.setIdentification("15487");
+    user.setInstitution("institution");
+    assertTrue(USER_VALIDATOR.validate(BASE_ACTION, user, true));
 
     // bad user - bad email
     user.setEmail("jcuadra @gbif.org");
-    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user));
+    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user, true));
     // bad user - bad first name
     user.setEmail("jcuadra@gbif.org");
     user.setFirstname(" ");
-    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user));
+    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user, true));
     // bad user - bad last name
     user.setFirstname("Jose");
     user.setLastname(" ");
-    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user));
+    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user, true));
     // bad user - bad password
     user.setLastname("Cuadra");
     user.setPassword("p");
-    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user));
+    assertFalse(USER_VALIDATOR.validate(BASE_ACTION, user, true));
   }
 }

@@ -8,7 +8,7 @@
 	some of the resources will only be accessible to the owning user or the administrator
  -->
 <struts>
-  <!-- The entry to the public section -->
+  <!-- The entry to the administration section -->
   <package name="portal" extends="ipt-default" namespace="/">
     <default-interceptor-ref name="portalStack"/>
     <default-action-ref name="home"/>
@@ -16,10 +16,7 @@
       <result name="404">
         <param name="location">/WEB-INF/pages/portal/404.ftl</param>
       </result>
-      <result name="410">
-        <param name="location">/WEB-INF/pages/portal/410.ftl</param>
-      </result>
-      <result name="home" type="redirect">${baseURL}/home.do</result>
+      <result name="home" type="redirect">home.do</result>
     </global-results>
 
     <action name="home" class="org.gbif.ipt.action.portal.HomeAction">
@@ -28,11 +25,7 @@
     </action>
 
     <action name="resource" class="org.gbif.ipt.action.portal.ResourceAction" method="detail">
-      <result>/WEB-INF/pages/portal/resource_new.ftl</result>
-    </action>
-    <action name="resource/preview" class="org.gbif.ipt.action.portal.ResourceAction" method="preview">
-      <interceptor-ref name="managerStack"/>
-      <result>/WEB-INF/pages/portal/resource_new.ftl</result>
+      <result>/WEB-INF/pages/portal/resource.ftl</result>
     </action>
 
     <!-- data dir files -->
@@ -80,7 +73,7 @@
         <param name="bufferSize">1024</param>
       </result>
     </action>
-    <action name="archive" class="org.gbif.ipt.action.portal.ResourceFileAction" method="dwca">
+    <action name="pdf" class="org.gbif.ipt.action.portal.ResourceFileAction" method="pdf">
       <result name="success" type="stream">
         <param name="contentType">${mimeType}</param>
         <param name="inputName">inputStream</param>
@@ -88,11 +81,12 @@
         <param name="bufferSize">1024</param>
       </result>
     </action>
-    <action name="dcat" class="org.gbif.ipt.action.portal.DCATAction">
-      <result type="stream">
-        <param name="noCache">true</param>
-        <param name="contentType">text</param>
-        <param name="inputName">dcatInfo</param>
+    <action name="archive" class="org.gbif.ipt.action.portal.ResourceFileAction" method="dwca">
+      <result name="success" type="stream">
+        <param name="contentType">${mimeType}</param>
+        <param name="inputName">inputStream</param>
+        <param name="contentDisposition">filename="${filename}"</param>
+        <param name="bufferSize">1024</param>
       </result>
     </action>
   </package>

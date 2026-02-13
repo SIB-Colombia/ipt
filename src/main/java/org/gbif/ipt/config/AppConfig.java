@@ -4,27 +4,26 @@ import org.gbif.ipt.service.InvalidConfigException;
 import org.gbif.ipt.service.InvalidConfigException.TYPE;
 import org.gbif.ipt.utils.InputStreamUtils;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Writer;
-import java.math.BigDecimal;
-import java.net.URI;
 import java.util.Date;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import javax.validation.constraints.NotNull;
-import javax.ws.rs.core.UriBuilder;
+import java.util.TreeMap;
 
 import com.google.common.base.Preconditions;
 import com.google.common.base.Splitter;
-import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
@@ -40,13 +39,15 @@ import org.apache.log4j.Logger;
 @Singleton
 public class AppConfig {
 
-  public enum REGISTRY_TYPE {
+  protected enum REGISTRY_TYPE {
     PRODUCTION, DEVELOPMENT
   }
 
   protected static final String DATADIR_PROPFILE = "ipt.properties";
   private static final String CLASSPATH_PROPFILE = "application.properties";
   public static final String BASEURL = "ipt.baseURL";
+  //To show authorities CR-SiB
+  private static final String AUTHORITIES = "authorities.txt";
   @Since(2.1)
   public static final String CORE_ROW_TYPES = "ipt.core_rowTypes";
   public static final String CORE_ROW_ID_TERMS = "ipt.core_idTerms";
@@ -65,14 +66,13 @@ public class AppConfig {
 
   // to support compatibility with historical data directories, we default to the original hard coded
   // types that were scattered across the code.
-  private static final List<String> DEFAULT_CORE_ROW_TYPES =
-    ImmutableList.of(Constants.DWC_ROWTYPE_OCCURRENCE, Constants.DWC_ROWTYPE_TAXON, Constants.DWC_ROWTYPE_EVENT);
-
+  private static final List<String> DEFAULT_CORE_ROW_TYPES = ImmutableList.of(Constants.DWC_ROWTYPE_OCCURRENCE,
+    Constants.DWC_ROWTYPE_TAXON);
   // mapping of the id to the term that is the row ID
-  private static final Map<String, String> DEFAULT_CORE_ROW_TYPES_ID_TERMS = Maps.newHashMap((ImmutableMap
-    .of(Constants.DWC_ROWTYPE_OCCURRENCE, Constants.DWC_OCCURRENCE_ID,
-      Constants.DWC_ROWTYPE_TAXON, Constants.DWC_TAXON_ID,
-      Constants.DWC_ROWTYPE_EVENT, Constants.DWC_EVENT_ID)));
+  private static final Map<String, String> DEFAULT_CORE_ROW_TYPES_ID_TERMS = Maps
+    .newHashMap((ImmutableMap.of(Constants.DWC_ROWTYPE_OCCURRENCE, Constants.DWC_OCCURRENCE_ID,
+      Constants.DWC_ROWTYPE_TAXON, Constants.DWC_TAXON_ID)));
+
 
   private static List<String> coreRowTypes = DEFAULT_CORE_ROW_TYPES;
   private static Map<String, String> coreRowTypeIdTerms = DEFAULT_CORE_ROW_TYPES_ID_TERMS;
@@ -91,7 +91,7 @@ public class AppConfig {
 
   /**
    * Returns the term to use as the ID for core.
-   *
+   * 
    * @return The expected field for the given core.
    */
   public static String coreIdTerm(String rowType) {
@@ -99,7 +99,7 @@ public class AppConfig {
       return coreRowTypeIdTerms.get(rowType);
     } else {
       throw new IllegalArgumentException("IPT is not configured correctly to support rowType[" + rowType
-                                         + "].  Hint: are you missing mappings for the row type and id term in the properties?");
+        + "].  Hint: are you missing mappings for the row type and id term in the properties?");
     }
   }
 
@@ -146,11 +146,11 @@ public class AppConfig {
   public Double getLatitude() {
     try {
       String val = properties.getProperty(IPT_LATITUDE);
-      if (!Strings.isNullOrEmpty(val)) {
+      if (val != null) {
         return Double.valueOf(val);
       }
     } catch (NumberFormatException e) {
-      LOG.warn("IPT latitude was invalid: " + e.getMessage());
+      LOG.warn(e.getMessage());
     }
     return null;
   }
@@ -158,11 +158,11 @@ public class AppConfig {
   public Double getLongitude() {
     try {
       String val = properties.getProperty(IPT_LONGITUDE);
-      if (!Strings.isNullOrEmpty(val)) {
+      if (val != null) {
         return Double.valueOf(val);
       }
     } catch (NumberFormatException e) {
-      LOG.warn("IPT longitude was invalid: " +e.getMessage());
+      LOG.warn(e.getMessage());
     }
     return null;
   }
@@ -208,91 +208,20 @@ public class AppConfig {
     return getProperty("dev.portaldev.url");
   }
 
-  /**
-   * @return String URI to resource's last published darwin core archive (no version number)
-   */
-  @NotNull
-  public String getResourceArchiveUrl(@NotNull String shortname) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_DWCA)
-      .queryParam(Constants.REQ_PARAM_RESOURCE, shortname).build().toString();
+  public String getResourceArchiveUrl(String shortname) {
+    return getBaseUrl() + "/archive.do?" + Constants.REQ_PARAM_RESOURCE + "=" + shortname;
   }
 
-  /**
-   * @return String URI to resource's last published EML file (no version number)
-   */
-  @NotNull
-  public String getResourceEmlUrl(@NotNull String shortname) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_EML)
-      .queryParam(Constants.REQ_PARAM_RESOURCE, shortname).build().toString();
+  public String getResourceEmlUrl(String shortname) {
+    return getBaseUrl() + "/eml.do?" + Constants.REQ_PARAM_RESOURCE + "=" + shortname;
   }
 
-  /**
-   * @return String URI to resource's logo (no version number)
-   */
-  @NotNull
-  public String getResourceLogoUrl(@NotNull String shortname) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_LOGO)
-      .queryParam(Constants.REQ_PARAM_RESOURCE, shortname).build().toString();
+  public String getResourceLogoUrl(String shortname) {
+    return getBaseUrl() + "/logo.do?" + Constants.REQ_PARAM_RESOURCE + "=" + shortname;
   }
 
-  /**
-   * @return String URI to resource default homepage (no version number)
-   */
-  @NotNull
-  public String getResourceUrl(@NotNull String shortname) {
-    return getResourceUri(shortname).toString();
-  }
-
-  /**
-   * @return URI to resource default homepage (no version number) used in DOI registration
-   */
-  @NotNull
-  public URI getResourceUri(@NotNull String shortname) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_RESOURCE)
-      .queryParam(Constants.REQ_PARAM_RESOURCE, shortname).build();
-  }
-
-  /**
-   * @return String URI used as resource EML GUID, similar to resource homepage URI but with id param versus r param
-   */
-  @NotNull
-  public String getResourceGuid(@NotNull String shortname) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_RESOURCE)
-      .queryParam(Constants.REQ_PARAM_ID, shortname).build().toString();
-  }
-
-  /**
-   * @return URI to resource homepage for a specific version of resource used in DOI registration
-   */
-  @NotNull
-  public URI getResourceVersionUri(@NotNull String shortname, @NotNull BigDecimal version) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return UriBuilder.fromPath(getBaseUrl()).path(Constants.REQ_PATH_RESOURCE)
-      .queryParam(Constants.REQ_PARAM_RESOURCE, shortname)
-      .queryParam(Constants.REQ_PARAM_VERSION, version.toPlainString()).build();
-  }
-
-  /**
-   * Called from citations metadata page.
-   *
-   * @return URI to resource homepage for a specific version of resource used in DOI registration
-   */
-  @NotNull
-  public String getResourceVersionUri(@NotNull String shortname, @NotNull String version) {
-    Preconditions.checkNotNull(getBaseUrl());
-
-    return getResourceVersionUri(shortname, new BigDecimal(version)).toString();
+  public String getResourceUrl(String shortname) {
+    return getBaseUrl() + "/resource.do?" + Constants.REQ_PARAM_RESOURCE + "=" + shortname;
   }
 
   public String getVersion() {
@@ -308,7 +237,7 @@ public class AppConfig {
 
   /**
    * Checks whether the IPT has been configured to use archival mode.
-   *
+   * 
    * @return whether the IPT is used in archival mode
    */
   public boolean isArchivalMode() {
@@ -320,21 +249,17 @@ public class AppConfig {
   }
 
   /**
-   * @return true if the datadir is linked to the test registry, false otherwise
-   *
+   * @return true if the datadir is linked to the production registry
+   * @deprecated Deprecated in favor of {@link #getRegistryType()}
    */
+  @Deprecated
   public boolean isTestInstallation() {
     return REGISTRY_TYPE.DEVELOPMENT == type;
   }
 
-  /**
-   * Load application configuration from application properties file (application.properties) and from
-   * user configuration file (ipt.properties), which includes populating core configuration.
-   */
   protected void loadConfig() throws InvalidConfigException {
     InputStreamUtils streamUtils = new InputStreamUtils();
     InputStream configStream = streamUtils.classpathStream(CLASSPATH_PROPFILE);
-    // load default configuration from application.properties
     try {
       Properties props = new Properties();
       if (configStream == null) {
@@ -344,7 +269,7 @@ public class AppConfig {
         LOG.debug("Loaded default configuration from application.properties in classpath");
       }
       if (dataDir.dataDir != null && dataDir.dataDir.exists()) {
-        // load user configuration properties from data dir ipt.properties (if it exists)
+        // read user configuration from data dir if it exists
         File userCfgFile = new File(dataDir.dataDir, "config/" + DATADIR_PROPFILE);
         if (userCfgFile.exists()) {
           FileInputStream fis = null;
@@ -373,7 +298,6 @@ public class AppConfig {
       // without error replace existing config with new one
       this.properties = props;
 
-      // populates the cores supported
       populateCoreConfiguration();
 
     } catch (IOException e) {
@@ -406,7 +330,7 @@ public class AppConfig {
 
       } else {
         LOG.error("Invalid configuration of [" + CORE_ROW_TYPES + "," + CORE_ROW_ID_TERMS
-                  + "].  Should have same number of elements - using defaults");
+          + "].  Should have same number of elements - using defaults");
       }
     }
 
@@ -415,25 +339,21 @@ public class AppConfig {
   }
 
   /**
-   * Reads registry lock file and determines what registry the DataDir is locked to.
+   *
    */
   private void readRegistryLock() throws InvalidConfigException {
+    // set lock file if not yet existing
     File lockFile = getRegistryTypeLockFile();
     if (lockFile.exists()) {
       try {
-        LOG.info("Reading registry lock file to determine if the DataDir is locked to a registry yet.");
-        String regTypeAsString = StringUtils.trimToEmpty(FileUtils.readFileToString(lockFile, "UTF-8"));
+        String regTypeAsString = StringUtils.trimToNull(FileUtils.readFileToString(lockFile));
         this.type = REGISTRY_TYPE.valueOf(regTypeAsString);
-        LOG.info("DataDir is locked to registry type: " + type.toString());
-      } catch (IllegalArgumentException e) {
-        LOG.error("Cannot interpret registry lock file contents!", e);
-        throw new InvalidConfigException(TYPE.INVALID_DATA_DIR, "Cannot interpret registry lock file contents!");
       } catch (IOException e) {
-        LOG.error("Cannot read registry lock file!", e);
-        throw new InvalidConfigException(TYPE.INVALID_DATA_DIR, "Cannot read registry lock file!");
+        LOG.error("Cannot read datadir registry lock", e);
+        throw new InvalidConfigException(TYPE.INVALID_DATA_DIR, "Cannot read datadir registry lock");
       }
     } else {
-      LOG.warn("Registry lock file not found meaning the DataDir is NOT locked to a registry yet!");
+      LOG.warn("DataDir is not locked to a registry yet !!!");
     }
   }
 
@@ -474,8 +394,8 @@ public class AppConfig {
         // already contains the same information. Dont do anything
         return;
       } else {
-        throw new InvalidConfigException(TYPE.DATADIR_ALREADY_REGISTERED,
-          "The datadir is already designated as " + this.type);
+        throw new InvalidConfigException(TYPE.DATADIR_ALREADY_REGISTERED, "The datadir is already designated as "
+          + this.type);
       }
     }
     try {
@@ -499,5 +419,43 @@ public class AppConfig {
     } finally {
       closer.close();
     }
+  }
+  
+  public Map<String, String> loadAuthorities() {
+	  Map<String, String> map = new LinkedHashMap<String, String>();
+	  InputStreamUtils streamUtils = new InputStreamUtils();
+	  InputStreamReader configStreamAuth = streamUtils.classpathStreamRea(AUTHORITIES);
+	  BufferedReader br = null;
+	  String cvsSplitBy = ",";
+	  try{
+		  br = new BufferedReader(configStreamAuth);
+		  StringBuilder sb = new StringBuilder();
+		  String line;
+		  while ((line = br.readLine()) != null) {
+				if(line.length()>5){
+					String[] authoName = line.split(cvsSplitBy);
+					if(authoName.length==2){
+						map.put(authoName[0], authoName[1]);
+					}
+				}
+		  }
+	  }catch(Exception e){
+		  e.printStackTrace();
+	  }finally{
+		  if (br != null) {
+				try {
+					br.close();
+				} catch (IOException e) {
+					e.printStackTrace();
+				}
+			}
+	  }
+	  
+	  Map<String, String> treeMap = new TreeMap<String, String>(map);
+	  
+	  if (map.isEmpty()) {
+	      LOG.debug("Empty authorities ");
+	    }
+	 return map;
   }
 }

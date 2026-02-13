@@ -1,7 +1,6 @@
 package org.gbif.ipt.model;
 
-import org.gbif.utils.file.csv.CSVReader;
-import org.gbif.utils.file.csv.CSVReaderFactory;
+import org.gbif.file.CSVReader;
 import org.gbif.ipt.utils.FileUtils;
 import org.gbif.utils.file.ClosableReportingIterator;
 
@@ -83,7 +82,7 @@ public class TextFileSource extends SourceBase implements FileSource {
   }
 
   private CSVReader getReader() throws IOException {
-    return CSVReaderFactory.build(file, encoding, fieldsTerminatedBy, getFieldQuoteChar(), ignoreHeaderLines);
+    return CSVReader.build(file, encoding, fieldsTerminatedBy, getFieldQuoteChar(), ignoreHeaderLines);
   }
 
   public int getRows() {
@@ -104,9 +103,8 @@ public class TextFileSource extends SourceBase implements FileSource {
     try {
       CSVReader reader = getReader();
       if (ignoreHeaderLines > 0) {
-        List<String> columns = Arrays.asList(reader.header);
-        reader.close();
-        return columns;
+        return Arrays.asList(reader.header);
+
       } else {
         List<String> columns = new ArrayList<String>();
         // careful - the reader.header can be null. In this case set number of columns to 0
@@ -114,7 +112,6 @@ public class TextFileSource extends SourceBase implements FileSource {
         for (int x = 1; x <= numColumns; x++) {
           columns.add("Column #" + x);
         }
-        reader.close();
         return columns;
       }
     } catch (IOException e) {
@@ -174,9 +171,7 @@ public class TextFileSource extends SourceBase implements FileSource {
     setColumns(reader.header == null ? 0 : reader.header.length);
     setRows(reader.getReadRows());
     setReadable(true);
-    Set<Integer> emptyLines = reader.getEmptyLines();
-    reader.close();
-    return emptyLines;
+    return reader.getEmptyLines();
   }
 
   private String unescape(String x) {

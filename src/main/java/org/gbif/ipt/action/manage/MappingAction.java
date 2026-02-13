@@ -23,6 +23,7 @@ import org.gbif.ipt.model.ExtensionProperty;
 import org.gbif.ipt.model.PropertyMapping;
 import org.gbif.ipt.model.RecordFilter;
 import org.gbif.ipt.model.RecordFilter.Comparator;
+import org.gbif.ipt.model.Resource.CoreRowType;
 import org.gbif.ipt.model.Source;
 import org.gbif.ipt.model.TextFileSource;
 import org.gbif.ipt.service.admin.ExtensionManager;
@@ -37,16 +38,14 @@ import org.gbif.ipt.validation.ExtensionMappingValidator.ValidationStatus;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-import com.google.common.base.MoreObjects;
 import com.google.common.base.Strings;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.google.inject.Inject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Logger;
@@ -60,7 +59,7 @@ import org.apache.log4j.Logger;
  * So the save method is always executed for POST requests, but not for GETs.
  * Please dont add any action errors as this will trigger the validation interceptor and causes problems, use
  * addActionWarning() instead.
- *
+ * 
  * @author markus
  */
 public class MappingAction extends ManagerBaseAction {
@@ -81,14 +80,10 @@ public class MappingAction extends ManagerBaseAction {
   private final Comparator[] comparators = Comparator.values();
   private List<String[]> peek;
   private List<PropertyMapping> fields;
-  private Map<String, Integer> fieldsTermIndices = Maps.newHashMap();
-  private Map<String, List<PropertyMapping>> fieldsByGroup = Maps.newLinkedHashMap();
-  private final Map<String, Map<String, String>> vocabTerms = Maps.newHashMap();
+  private final Map<String, Map<String, String>> vocabTerms = new HashMap<String, Map<String, String>>();
   private ExtensionProperty coreid;
-  private ExtensionProperty datasetId;
   private Integer mid;
   private PropertyMapping mappingCoreid;
-  private boolean doiUsedForDatasetId;
 
   @Inject
   public MappingAction(SimpleTextProvider textProvider, AppConfig cfg, RegistrationManager registrationManager,
@@ -100,16 +95,13 @@ public class MappingAction extends ManagerBaseAction {
     this.vocabManager = vocabManager;
   }
 
-  /**
-   * Validate the mapping and report any warning or errors, shown on the mapping page.
-   */
-  private void validateAndReport() {
+  public void addWarnings() {
     if (mapping.getSource() == null) {
       return;
     }
 
     ExtensionMappingValidator validator = new ExtensionMappingValidator();
-    ValidationStatus v = validator.validate(mapping, resource, peek, columns);
+    ValidationStatus v = validator.validate(mapping, resource, peek);
     if (v != null && !v.isValid()) {
       if (v.getIdProblem() != null) {
         addActionWarning(getText(v.getIdProblem(), v.getIdProblemParams()));
@@ -120,17 +112,13 @@ public class MappingAction extends ManagerBaseAction {
       for (Term t : v.getWrongDataTypeFields()) {
         addActionWarning(getText("validation.wrong.datatype", new String[] {t.simpleName()}));
       }
-      // report columns that have been translated multiple times
-      for (String columnName : v.getMultipleTranslationsForSameColumn()) {
-        addActionError(getText("validation.column.multipleTranslations", new String[] {columnName}));
-      }
     }
   }
 
   /**
    * This method automaps a source's columns. First it tries to automap the mappingCoreId column, and then it tries
    * to automap the source's remaining fields against the core/extension.
-   *
+   * 
    * @return the number of terms that have been automapped
    */
   int automap() {
@@ -141,8 +129,7 @@ public class MappingAction extends ManagerBaseAction {
     int idx1 = 0;
     for (String col : columns) {
       String normCol = normalizeColumnName(col);
-      if (normCol != null && TermFactory.normaliseTerm(mappingCoreid.getTerm().simpleName())
-        .equalsIgnoreCase(normCol)) {
+      if (normCol != null && TermFactory.normaliseTerm(mappingCoreid.getTerm().simpleName()).equalsIgnoreCase(normCol)) {
         // mappingCoreId and mapping id column must both be set (and have the same index) to automap successfully.
         mappingCoreid.setIndex(idx1);
         mapping.setIdColumn(idx1);
@@ -173,9 +160,6 @@ public class MappingAction extends ManagerBaseAction {
 
   public String cancel() {
     resource.deleteMapping(mapping);
-    // set mappings modified date
-    resource.setMappingsModified(new Date());
-    // save resource
     saveResource();
     return SUCCESS;
   }
@@ -184,8 +168,10 @@ public class MappingAction extends ManagerBaseAction {
   public String delete() {
     if (resource.deleteMapping(mapping)) {
       addActionMessage(getText("manage.mapping.deleted", new String[] {id}));
-      // set mappings modified date
-      resource.setMappingsModified(new Date());
+      // reset core type to null if the core type mapping is deleted
+      updateResourceCoreType(mapping, 0);
+      // set modified date
+      resource.setModified(new Date());
       // save resource
       saveResource();
     } else {
@@ -218,59 +204,29 @@ public class MappingAction extends ManagerBaseAction {
     return mappingCoreid;
   }
 
-  public ExtensionProperty getDatasetId() {
-    return datasetId;
-  }
-
   public Integer getMid() {
     return mid;
   }
 
-  /**
-   * @return list of columns in the source data that have not been mapped to field(s) yet, or an empty list if the
-   * source data has no columns
-   */
   public List<String> getNonMappedColumns() {
-    List<String> mapped = Lists.newArrayList();
-
-    // return empty list if source data has no columns
-    if (columns.isEmpty()) {
-      return mapped;
-    }
-
-    // get list of all columns mapped to fields
-    for (PropertyMapping field : fields) {
-      if (field.getIndex() != null && field.getIndex() >=0 && field.getIndex() < columns.size()) {
-        String sourceColumn = columns.get(field.getIndex());
-        if (sourceColumn != null) {
-          mapped.add(sourceColumn);
+    List<String> nonMappedColumns = new ArrayList<String>();
+    nonMappedColumns.addAll(columns);
+    for (int index = 0; index < columns.size(); index++) {
+      if (columns.get(index).length() == 0) {
+        nonMappedColumns.remove(columns.get(index));
+      } else {
+        if (mappingCoreid.getIndex() != null && mappingCoreid.getIndex() == index) {
+          nonMappedColumns.remove(columns.get(index));
+        } else {
+          for (PropertyMapping field : fields) {
+            if (field.getIndex() != null && field.getIndex() == index) {
+              nonMappedColumns.remove(columns.get(index));
+            }
+          }
         }
       }
     }
-
-    // get column mapped to coreId field
-    if (mappingCoreid.getIndex() != null && mappingCoreid.getIndex() >= 0 && mappingCoreid.getIndex() < columns.size()
-        && columns.get(mappingCoreid.getIndex()) != null) {
-      mapped.add(columns.get(mappingCoreid.getIndex()));
-    }
-
-    // return list all source columns excluding those mapped
-    List<String> nonMapped = Lists.newArrayList(columns);
-    nonMapped.removeAll(mapped);
-    return nonMapped;
-  }
-
-  /**
-   * @return list of groups in extension that are redundant (are already included in the core extension)
-   */
-  public List<String> getRedundantGroups() {
-    List<String> redundantGroups = new ArrayList<String>();
-    if (resource.getCoreRowType() != null && !resource.getCoreRowType()
-      .equalsIgnoreCase(mapping.getExtension().getRowType())) {
-      Extension core = extensionManager.get(resource.getCoreRowType());
-      redundantGroups = extensionManager.getRedundantGroups(mapping.getExtension(), core);
-    }
-    return redundantGroups;
+    return nonMappedColumns;
   }
 
   public List<String[]> getPeek() {
@@ -285,7 +241,7 @@ public class MappingAction extends ManagerBaseAction {
    * Normalizes an incoming column name so that it can later be compared against a ConceptTerm's simpleName.
    * This method converts the incoming string to lower case, and will take the substring up to, but no including the
    * first ":".
-   *
+   * 
    * @param col column name
    * @return the normalized column name, or null if the incoming name was null or empty
    */
@@ -363,53 +319,45 @@ public class MappingAction extends ManagerBaseAction {
       }
       LOG.info("Core row type: " + coreRowType);
 
-
+      // setup the core record id term
       String coreIdTerm = AppConfig.coreIdTerm(coreRowType);
+
       coreid = extensionManager.get(coreRowType).getProperty(coreIdTerm);
       LOG.info("Field representing the id for the core: " + coreid);
-
-      // setup the core record id term
       mappingCoreid = mapping.getField(coreid.getQualname());
       if (mappingCoreid == null) {
+        // no, create bare mapping field
         mappingCoreid = new PropertyMapping();
         mappingCoreid.setTerm(coreid);
         mappingCoreid.setIndex(mapping.getIdColumn());
-        fields = new ArrayList<PropertyMapping>(mapping.getExtension().getProperties().size());
-      } else {
-        fields = new ArrayList<PropertyMapping>(mapping.getExtension().getProperties().size() -1);
       }
 
       // inspect source
       readSource();
 
-      datasetId = extensionManager.get(mapping.getExtension().getRowType()).getProperty(Constants.DWC_DATASET_ID);
+      LOG.info("Core ID field determined as " + coreid);
+
 
       // prepare all other fields
-      for (int i = 0; i < mapping.getExtension().getProperties().size(); i++) {
-        ExtensionProperty ep = mapping.getExtension().getProperties().get(i);
+      fields = new ArrayList<PropertyMapping>(mapping.getExtension().getProperties().size());
+      for (ExtensionProperty p : mapping.getExtension().getProperties()) {
         // ignore core id term
-        if (!ep.equals(coreid)) {
-          PropertyMapping pm = populatePropertyMapping(ep);
-          fields.add(pm);
-
-          // also store PropertyMapping by group/class
-          String group = ep.getGroup();
-          if (group != null) {
-            if (fieldsByGroup.get(group) == null) {
-              fieldsByGroup.put(group, new ArrayList<PropertyMapping>());
-            }
-            fieldsByGroup.get(group).add(pm);
-          }
-
-          // for easy retrieval of PropertyMapping index by qualifiedName..
-          fieldsTermIndices.put(ep.getQualname(), fields.lastIndexOf(pm));
-
-          // populate vocabulary terms
-          if (ep.getVocabulary() != null) {
-            String id = ep.getVocabulary().getUriString();
-            vocabTerms.put(id, vocabManager.getI18nVocab(id, getLocaleLanguage(), true));
-          }
+        if (p.equals(coreid)) {
+          continue;
         }
+        // uses a vocabulary?
+        if (p.getVocabulary() != null) {
+          vocabTerms.put(p.getVocabulary().getUriString(),
+            vocabManager.getI18nVocab(p.getVocabulary().getUriString(), getLocaleLanguage(), true));
+        }
+        // mapped already?
+        PropertyMapping f = mapping.getField(p.getQualname());
+        if (f == null) {
+          // no, create bare mapping field
+          f = new PropertyMapping();
+        }
+        f.setTerm(p);
+        fields.add(f);
       }
 
       // finally do automapping if no fields are found
@@ -420,32 +368,11 @@ public class MappingAction extends ManagerBaseAction {
         }
       }
 
-      // ensure existing configuration re-loaded
-      setDoiUsedForDatasetId(mapping.isDoiUsedForDatasetId());
-
       if (!isHttpPost()) {
-        validateAndReport();
+        // save, which does the validation, is not called for GET requests
+        addWarnings();
       }
     }
-  }
-
-  /**
-   * Populate a PropertyMapping from an ExtensionProperty. If the ExtensionProperty is already mapped, preserves
-   * the existing PropertyMapping. Otherwise, creates a brand new PropertyMapping.
-   *
-   * @param ep ExtensionProperty
-   *
-   * @return PropertyMapping created
-   */
-  private PropertyMapping populatePropertyMapping(ExtensionProperty ep) {
-    // mapped already?
-    PropertyMapping pm = mapping.getField(ep.getQualname());
-    if (pm == null) {
-      // no, create brand new PropertyMapping
-      pm = new PropertyMapping();
-    }
-    pm.setTerm(ep);
-    return pm;
   }
 
   private void readSource() {
@@ -460,11 +387,6 @@ public class MappingAction extends ManagerBaseAction {
       } else {
         columns = sourceManager.columns(mapping.getSource());
       }
-      if (columns.isEmpty() && mapping.getSource().getName() != null) {
-        // TODO: i18n
-        addActionWarning("Source " + mapping.getSource().getName()
-                         + " has no columns available to map. Please check that it has been configured correctly.");
-      }
     }
   }
 
@@ -477,37 +399,29 @@ public class MappingAction extends ManagerBaseAction {
       // save field mappings
       Set<PropertyMapping> mappedFields = new TreeSet<PropertyMapping>();
       for (PropertyMapping f : fields) {
-        Integer index = MoreObjects.firstNonNull(f.getIndex(), -9999);
-        if (index >= 0 || StringUtils.trimToNull(f.getDefaultValue()) != null) {
+        if (f.getIndex() != null || StringUtils.trimToNull(f.getDefaultValue()) != null) {
           mappedFields.add(f);
         }
       }
-      // save coreid field (e.g. occurrenceID) so that it is included in mapping, despite being a duplicate of coreid
-      // Careful: only save coreid field for core extension mappings, not for extension mapping
-      if (resource.getCoreRowType() != null &&
-          resource.getCoreRowType().equalsIgnoreCase(mapping.getExtension().getRowType())) {
-        mappingCoreid.setIndex(mapping.getIdColumn());
-        mappingCoreid.setDefaultValue(mapping.getIdSuffix());
-        Integer index = MoreObjects.firstNonNull(mappingCoreid.getIndex(), -9999);
-        if (index >= 0 || StringUtils.trimToNull(mappingCoreid.getDefaultValue()) != null) {
-          mappedFields.add(mappingCoreid);
-        }
+      // save coreid field
+      mappingCoreid.setIndex(mapping.getIdColumn());
+      mappingCoreid.setDefaultValue(mapping.getIdSuffix());
+      if (mappingCoreid.getIndex() != null || StringUtils.trimToNull(mappingCoreid.getDefaultValue()) != null) {
+        mappedFields.add(mappingCoreid);
       }
       // back to mapping object
       mapping.setFields(mappedFields);
-      // persist other configurations, e.g. using DOI as datasetId
-      mapping.setDoiUsedForDatasetId(doiUsedForDatasetId);
-    }
-    // update last modified dates
-    Date lastModified = new Date();
-    mapping.setLastModified(lastModified);
-    resource.setMappingsModified(lastModified);
 
+      // update core type
+      updateResourceCoreType(mapping, mappedFields.size());
+    }
+
+    // set modified date
+    resource.setModified(new Date());
     // save entire resource config
     saveResource();
     // report validation without skipping this save
-    validateAndReport();
-    LOG.debug("mapping saved..");
+    addWarnings();
 
     return defaultResult;
   }
@@ -532,46 +446,38 @@ public class MappingAction extends ManagerBaseAction {
     this.mappingCoreid = mappingCoreid;
   }
 
-  public void setDatasetId(ExtensionProperty datasetId) {
-    this.datasetId = datasetId;
-  }
-
   public void setMid(Integer mid) {
     this.mid = mid;
   }
 
   /**
-   * @return true if the DOI should be used for the datasetId, false otherwise
+   * Update resource core type. This must be done every time the resource's core type mapping is being modified, or
+   * deleted. If it is the 1st mapping of the core type, the core type won't have been set yet. Only if 1 or more
+   * mapped fields were saved, can we consider the mapping to have been legitimate. Furthermore, if the
+   * core type mapping is being deleted, then the resource must reset its core type to null.
+   * 
+   * @param mapping ExtensionMapping
+   * @param mappedFields the number of mapped fields in the mapping - set to 0 if the mapping is to be deleted
    */
-  public boolean isDoiUsedForDatasetId() {
-    return doiUsedForDatasetId;
-  }
-
-  public void setDoiUsedForDatasetId(boolean doiUsedForDatasetId) {
-    this.doiUsedForDatasetId = doiUsedForDatasetId;
-  }
-
-  /**
-   * Called from Freemarker template.
-   */
-  public Map<String, List<PropertyMapping>> getFieldsByGroup() {
-    return fieldsByGroup;
-  }
-
-  /**
-   * Called from Freemarker template.
-   */
-  public Map<String, Integer> getFieldsTermIndices() {
-    return fieldsTermIndices;
-  }
-
-  /**
-   * @return true if mapping is a core mapping, false if mapping is an extension mapping
-   */
-  public boolean isCoreMapping() {
-    if (mapping.isCore() && resource.getCoreRowType() != null) {
-      return resource.getCoreRowType().equalsIgnoreCase(mapping.getExtension().getRowType());
+  void updateResourceCoreType(ExtensionMapping mapping, int mappedFields) {
+    // proceed only if we're dealing with the core type mapping
+    if (mapping.isCore()) {
+      // must be 1 or more mapped fields for mapping to be legitimate
+      if (mappedFields > 0) {
+        // set resource core type, based on core extension's coreRowType
+        String coreRowType = StringUtils.trimToNull(mapping.getExtension().getRowType());
+        if (Constants.DWC_ROWTYPE_TAXON.equalsIgnoreCase(coreRowType)) {
+          resource.setCoreType(StringUtils.capitalize(CoreRowType.CHECKLIST.toString()));
+        } else if (Constants.DWC_ROWTYPE_OCCURRENCE.equalsIgnoreCase(coreRowType)) {
+          resource.setCoreType(StringUtils.capitalize(CoreRowType.OCCURRENCE.toString()));
+        } else {
+          resource.setCoreType(StringUtils.capitalize(CoreRowType.OTHER.toString()));
+        }
+      }
+      // otherwise, reset core type!
+      else {
+        resource.setCoreType(null);
+      }
     }
-    return false;
   }
 }
